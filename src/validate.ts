@@ -38,6 +38,11 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null;
 }
 
+/** clockwork 0.4+ adds `human_prompts` beside every `prompts` count; absent on older bundles. */
+function optionalCount(v: unknown): boolean {
+  return v === undefined || typeof v === 'number';
+}
+
 const TOKEN_NUMBER_FIELDS = [
   'responses',
   'input',
@@ -99,6 +104,8 @@ export function structuralError(data: unknown): string | null {
     return 'Field "generated_at" must be a string.';
   if (!Array.isArray(data.projects)) return 'Missing a "projects" array.';
   if (!isObject(data.totals)) return 'Missing a "totals" object.';
+  if (!optionalCount(data.totals.human_prompts))
+    return 'Field "totals.human_prompts" must be a number.';
   if (data.totals.tokens !== undefined) {
     const error = tokenUsageError(data.totals.tokens, 'totals.tokens');
     if (error) return error;
@@ -107,6 +114,8 @@ export function structuralError(data: unknown): string | null {
     if (!isObject(data.totals.by_provider)) return 'Field "totals.by_provider" must be an object.';
     for (const [provider, totals] of Object.entries(data.totals.by_provider)) {
       if (!isObject(totals)) return `Field "totals.by_provider.${provider}" must be an object.`;
+      if (!optionalCount(totals.human_prompts))
+        return `Field "totals.by_provider.${provider}.human_prompts" must be a number.`;
       if (totals.tokens !== undefined) {
         const error = tokenUsageError(totals.tokens, `totals.by_provider.${provider}.tokens`);
         if (error) return error;
@@ -131,16 +140,31 @@ export function structuralError(data: unknown): string | null {
       for (const e of p.daily as unknown[]) {
         if (!isObject(e)) return 'A "daily" entry is not an object.';
         if (typeof e.date !== 'string') return 'A "daily" entry has a non-string "date".';
+        if (!optionalCount(e.human_prompts))
+          return 'A "daily" entry has a non-number "human_prompts".';
         if (e.tokens !== undefined) {
           const error = tokenUsageError(e.tokens, 'projects[].daily[].tokens');
           if (error) return error;
         }
       }
     }
-    if (p.sessions !== undefined && !Array.isArray(p.sessions))
-      return 'A project\'s "sessions" is not an array.';
+    if (p.sessions !== undefined) {
+      if (!Array.isArray(p.sessions)) return 'A project\'s "sessions" is not an array.';
+      for (const s of p.sessions as unknown[]) {
+        if (!isObject(s)) return 'A "sessions" entry is not an object.';
+        if (!optionalCount(s.human_prompts))
+          return 'A "sessions" entry has a non-number "human_prompts".';
+      }
+    }
     if (p.prompts !== undefined && !Array.isArray(p.prompts))
       return 'A project\'s "prompts" is not an array.';
+    if (!optionalCount(p.totals.human_prompts))
+      return 'A project\'s "totals.human_prompts" is not a number.';
+    if (p.human_prompts !== undefined) {
+      if (!Array.isArray(p.human_prompts)) return 'A project\'s "human_prompts" is not an array.';
+      for (const ts of p.human_prompts as unknown[])
+        if (typeof ts !== 'number') return 'A project\'s "human_prompts" has a non-number entry.';
+    }
   }
   return null;
 }

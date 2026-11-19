@@ -20,6 +20,13 @@
  *   - token usage on projects, daily entries, provider totals, and grand totals
  *   - per-model token usage within each token block
  *
+ * clockwork 0.4 (still clockwork/v3, additive):
+ *   - `human_prompts` beside every `prompts` count (project totals, daily,
+ *     sessions, grand totals, by_provider) and a raw `human_prompts[]` array.
+ *     `prompts` now counts every user-side record, tool results included.
+ *     meter swaps `human_prompts` into `prompts` at load (see normalize.ts),
+ *     so renderers only ever read `prompts`.
+ *
  * Every consumer must treat the optional fields as possibly-absent.
  */
 
@@ -55,6 +62,8 @@ export interface TokenUsage {
 export interface ClockworkProjectTotals {
   minutes: number;
   prompts: number;
+  /** clockwork 0.4+: messages a person sent. */
+  human_prompts?: number;
   sessions: number;
   active_days: number;
   /** Epoch seconds — present in clockwork/v1 exports with --detail daily or richer. */
@@ -67,6 +76,8 @@ export interface DailyEntry {
   date: string;
   minutes: number;
   prompts: number;
+  /** clockwork 0.4+: messages a person sent. */
+  human_prompts?: number;
   /** clockwork/v3: present when the export used `--tokens`. */
   tokens?: TokenUsage;
 }
@@ -77,6 +88,8 @@ export interface SessionEntry {
   end: number;
   minutes: number;
   prompts: number;
+  /** clockwork 0.4+: messages a person sent. */
+  human_prompts?: number;
 }
 
 export interface ClockworkProject {
@@ -102,12 +115,16 @@ export interface ClockworkProject {
   sessions?: SessionEntry[];
   /** Prompt timestamps (epoch seconds); present only at --detail raw. */
   prompts?: number[];
+  /** clockwork 0.4+: timestamps of messages a person sent; --detail raw only. */
+  human_prompts?: number[];
 }
 
 export interface ProviderTotals {
   projects: number;
   minutes: number;
   prompts: number;
+  /** clockwork 0.4+: messages a person sent. */
+  human_prompts?: number;
   sessions: number;
   /** clockwork/v3: present when the export used `--tokens`. */
   tokens?: TokenUsage;
@@ -117,6 +134,8 @@ export interface ClockworkGrandTotals {
   projects: number;
   minutes: number;
   prompts: number;
+  /** clockwork 0.4+: messages a person sent. */
+  human_prompts?: number;
   sessions: number;
   /** clockwork/v3: present when the export used `--tokens`. */
   tokens?: TokenUsage;

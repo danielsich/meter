@@ -130,6 +130,12 @@ Projects are listed sorted by `totals.minutes` descending. Extra per-project
 fields (`path`, `daily`, `sessions`, `prompts`) are optional and used by the
 drill-downs when present.
 
+clockwork 0.4 (still `clockwork/v3`) adds `human_prompts` beside every
+`prompts` field, plus a raw `human_prompts[]` timestamp array, and redefines
+`prompts` as every user-side record, tool results included. Every prompt count
+and the hour-of-day heatmap use `human_prompts` when it's present and fall
+back to `prompts` for older exports (`src/normalize.ts`).
+
 ## Project structure
 
 ```

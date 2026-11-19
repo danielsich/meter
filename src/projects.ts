@@ -48,9 +48,11 @@ function drillContent(
   const stat = (label: string, value: string) =>
     `<div class="ds"><span class="ds-v">${value}</span><span class="ds-l">${label}</span></div>`;
 
-  const promptsPerMinute =
+  // Per hour, not per minute: human-sent prompts (clockwork 0.4+) run well
+  // under one a minute, which would round to 0.0–0.3.
+  const promptsPerHour =
     project.totals.minutes > 0
-      ? (project.totals.prompts / project.totals.minutes).toFixed(1)
+      ? ((project.totals.prompts / project.totals.minutes) * 60).toFixed(1)
       : 'not available';
   const tokenUsage = showTokens
     ? sumTokenUsage([project.tokens, projectCompare?.tokens])
@@ -84,7 +86,7 @@ function drillContent(
       ${splitStat}
       ${stat('active days', formatNumber(project.totals.active_days))}
       ${stat('sessions', formatNumber(project.totals.sessions))}
-      ${stat('prompts / min', promptsPerMinute)}
+      ${stat('prompts / hour', promptsPerHour)}
       ${tokenStats}
       ${range.first !== undefined ? stat('first', formatDate(range.first)) : ''}
       ${range.last !== undefined ? stat('last', formatDate(range.last)) : ''}

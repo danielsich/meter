@@ -34,6 +34,7 @@ import {
   structuralError,
 } from './validate';
 import { shouldCompareUpload } from './upload';
+import { normalizePrompts } from './normalize';
 
 const el = (id: string) => document.getElementById(id);
 
@@ -336,6 +337,7 @@ function show(data: ClockworkExport, source: Source): void {
     renderError('This export is malformed.', shapeErr);
     return;
   }
+  data = normalizePrompts(data);
   _rawData = data;
   _compareData = null;
   _currentSource = source;
@@ -420,7 +422,7 @@ function loadFromFile(file: File): void {
     );
 
     if (isComparison) {
-      _compareData = data;
+      _compareData = normalizePrompts(data);
       if (_rawData && _currentSource) {
         renderMeta(_rawData, _currentSource, data);
         rerender(_rawData);
