@@ -466,6 +466,66 @@ body {
   color: var(--muted);
 }
 
+.token-why {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.token-why summary {
+  cursor: pointer;
+  width: fit-content;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  color: var(--model);
+  list-style: none;
+}
+
+.token-why summary::-webkit-details-marker {
+  display: none;
+}
+
+.token-why summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 0.45rem;
+  transition: transform 0.2s ease;
+}
+
+.token-why[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.token-why summary:focus-visible {
+  outline: 2px solid var(--model);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.token-why-body {
+  max-width: 62ch;
+  line-height: 1.6;
+}
+
+.token-why-body p {
+  margin: 0.6rem 0 0;
+}
+
+.token-why code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-why summary::before {
+    transition: none;
+  }
+}
+
 .model-row {
   display: grid;
   grid-template-columns: minmax(130px, 1.35fr) minmax(90px, 2fr) 58px 94px;

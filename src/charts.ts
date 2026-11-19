@@ -16,6 +16,7 @@ import {
   contributionGrid,
   hourHistogram,
   hourLevel,
+  providersOf,
   sortedDaily,
   sumTokenUsage,
 } from './stats';
@@ -287,8 +288,34 @@ export function renderTokenUsage(
     <div class="cache-legend"><span><i class="fresh-dot"></i>fresh input</span><span><i class="cache-dot"></i>cache read</span></div>
     <div class="token-fields">${fields}</div>
     <div class="model-list" aria-label="Token usage by model">${modelList}</div>
+    ${showsClaude(data) || (compare && showsClaude(compare)) ? STATS_GAP_NOTE : ''}
   </div>`;
 }
+
+function showsClaude(data: ClockworkExport): boolean {
+  return data.provider === 'claude' || providersOf(data).includes('claude');
+}
+
+/**
+ * Claude Code's /stats sums the usage block on every transcript line, and a
+ * single response spans several lines that all repeat it. clockwork counts
+ * each response once, so /stats reads roughly twice as high.
+ */
+const STATS_GAP_NOTE = `<details class="token-why">
+  <summary>Why Claude Code's <code>/stats</code> shows a higher total</summary>
+  <div class="token-why-body">
+    <p>Claude Code writes one log line for each part of a response: its thinking,
+    its text, and every tool call. Each of those lines repeats the full token
+    usage of that response.</p>
+    <p><code>/stats</code> adds up every line, so a response split across four
+    lines is counted four times. clockwork counts each response once by its
+    message id, which is what the model actually used. On real logs the
+    <code>/stats</code> total comes out about twice as high, for every model.</p>
+    <p><code>/stats</code> is also recalculated about once a day, so your most
+    recent work can be missing there. Codex logs a running total instead and
+    isn't affected.</p>
+  </div>
+</details>`;
 
 /** Activity summary: streaks, calendar, and the global hour heatmap. */
 export function renderActivity(
