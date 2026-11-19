@@ -8,3 +8,6 @@ public/clockwork-data.json
 # Production is sample-only by design. A real clockwork export must never be
 # committed here — CI rejects it (see .github/workflows/deploy.yml).
 data/clockwork-data.json
+
+# macOS Finder metadata
+.DS_Store
