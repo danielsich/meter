@@ -47,7 +47,7 @@ explains what data it needs.
 You do not need to deploy anything to view your data. On either the local or
 public site:
 
-- Click **Load .json** in the header and pick a file.
+- Click **Open export** in the header and pick a file.
 - Or drag a `.json` file anywhere onto the page.
 
 The browser reads the file with the File API and does not upload it to a server

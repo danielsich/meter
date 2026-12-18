@@ -1,0 +1,31 @@
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('/fonts/spacegrotesk-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+body {
+  color-scheme: dark;
+  background: #10151a;
+  color: #e8e4d9;
+  font: 1.05rem/1.6 'Space Grotesk', sans-serif;
+  max-width: 42rem;
+  margin: auto;
+  padding: 2rem 5vw;
+  overflow-wrap: anywhere;
+}
+header, nav {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 0;
+}
+section { border-block-start: 1px solid #2b3743; padding-block: 2rem; }
+h1 { font-size: 2rem; margin: 0; }
+h2 { font-size: 1.25rem; margin: 1.8rem 0 0.4rem; }
+p { margin-top: 0.4rem; }
+small { color: #a0abb5; }
+a { color: #f0c46a; text-underline-offset: 0.18em; }
+address { font-style: normal; }
+.line { display: block; }
+pre { white-space: pre-wrap; font-size: 0.875rem; line-height: 1.55; }

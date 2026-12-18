@@ -1,9 +1,6 @@
 import {
-  dayBarsHTML,
-  dayBarsToggleHTML,
   heatmapHTML,
-  type ChartMetric,
-  type DaySort,
+  mountDailyChart,
 } from './charts';
 import type { ClockworkExport, ClockworkProject } from './clockwork';
 import {
@@ -37,8 +34,6 @@ const LINK_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 /** Body of a project's expanded drill-down panel. */
 function drillContent(
   project: ClockworkProject,
-  metric: ChartMetric,
-  daySort: DaySort,
   projectCompare?: ClockworkProject | null,
   providerA?: string,
   providerB?: string,
@@ -59,16 +54,14 @@ function drillContent(
     : undefined;
   const cacheBase = tokenUsage ? tokenUsage.input + tokenUsage.cache_read : 0;
   const tokenStats = tokenUsage
-    ? `${stat('tokens', formatTokens(tokenUsage.total))}
-      ${stat(
-        'tokens / response',
-        tokenUsage.responses > 0 ? formatTokens(tokenUsage.total / tokenUsage.responses) : 'not available',
-      )}
-      ${stat(
-        'cache reuse',
-        cacheBase > 0 ? `${((tokenUsage.cache_read / cacheBase) * 100).toFixed(1)}%` : 'not available',
-      )}`
+    ? `${stat('Tokens per response', tokenUsage.responses > 0
+        ? formatTokens(tokenUsage.total / tokenUsage.responses) : '—')}
+       ${stat('Cache reuse', cacheBase > 0
+        ? `${((tokenUsage.cache_read / cacheBase) * 100).toFixed(1)}%` : '—')}`
     : '';
+  const dates = [...new Set([range.first, range.last]
+    .filter((date): date is number => date !== undefined)
+    .map(date => formatDate(date)))].join(' – ');
 
   const splitStat = projectCompare
     ? `<div class="ds ds-split">
@@ -83,43 +76,34 @@ function drillContent(
 
   const stats = `
     <div class="drill-stats">
-      ${splitStat}
-      ${stat('active days', formatNumber(project.totals.active_days))}
-      ${stat('sessions', formatNumber(project.totals.sessions))}
-      ${stat('prompts / hour', promptsPerHour)}
+      ${stat('Active days', formatNumber(project.totals.active_days))}
+      ${stat('Sessions', formatNumber(project.totals.sessions))}
+      ${stat('Time per active day', project.totals.active_days
+        ? formatMinutes(Math.round(project.totals.minutes / project.totals.active_days))
+        : '—')}
+      ${stat('Prompts per hour', promptsPerHour)}
       ${tokenStats}
-      ${range.first !== undefined ? stat('first', formatDate(range.first)) : ''}
-      ${range.last !== undefined ? stat('last', formatDate(range.last)) : ''}
     </div>`;
 
   const copyButton = `<button class="copy-link" data-copy-link="${escapeHtml(project.id)}" type="button" title="Copy link to this project">${LINK_ICON}<span class="copy-label">Copy link</span></button>`;
 
   const hasDailyData = !!(project.daily && project.daily.length);
-  const hasDailyTokens = !!project.daily?.some((day) => day.tokens);
-  const dailyMetric = metric === 'tokens' && !hasDailyTokens ? 'minutes' : metric;
   const days = hasDailyData
-    ? dayBarsHTML(project.daily!, dailyMetric, daySort)
-    : `<p class="hint">This export has no daily breakdown. Use <code>--detail daily</code> or richer.</p>`;
+    ? '<div class="drill-days"></div>'
+    : '<p class="hint">Use <code>--detail daily</code> for a daily breakdown.</p>';
 
   const heat =
     project.prompts && project.prompts.length
-      ? `<div class="heat-wrap"><h4>Hour of day</h4>${heatmapHTML(project.prompts)}</div>`
+      ? `<div class="heat-wrap"><h4>Prompts by hour</h4>${heatmapHTML(project.prompts)}</div>`
       : `<p class="hint">Export with <code>--detail raw</code> to see hourly activity.</p>`;
 
-  const dayToggle = hasDailyData
-    ? dayBarsToggleHTML(dailyMetric, daySort, hasDailyTokens)
-    : '';
-
   return `
-    <div class="drill-header">${copyButton}</div>
+    <div class="drill-header"><span>${dates}</span>${copyButton}</div>
+    ${splitStat}
     ${stats}
-    <div class="drill-charts">
-      <div class="drill-days">
-        <div class="chart-header"><h4>Per day</h4>${dayToggle}</div>
-        ${days}
-      </div>
-      ${heat}
-    </div>`;
+    ${days}
+    ${heat}`;
+
 }
 
 interface SplitRow {
@@ -183,8 +167,6 @@ export function renderProjects(
   data: ClockworkExport,
   compare: ClockworkExport | null,
   mergeByPath: boolean,
-  metric: ChartMetric,
-  daySort: DaySort,
 ): void {
   if (!meter) return;
 
@@ -232,7 +214,7 @@ export function renderProjects(
         <div class="notice">
           <span class="notice-mark">idle</span>
           <p class="notice-head">No projects on the meter yet.</p>
-          <p class="notice-detail">Run <code>clockwork both export &gt; clockwork-data.json</code>, then <strong>Load .json</strong> to view it here.</p>
+          <p class="notice-detail">Run <code>clockwork both export &gt; clockwork-data.json</code>, then choose <strong>Open export</strong> to view it here.</p>
         </div>`;
       return;
     }
@@ -294,8 +276,6 @@ export function renderProjects(
 
       const drillHTML = drillContent(
         row.project,
-        metric,
-        daySort,
         isSplit ? row.projectB : null,
         providerA,
         providerB,
@@ -327,6 +307,13 @@ export function renderProjects(
       <ol class="rows${isSplit ? ' rows--split' : ''}${showTokens ? ' rows--tokens' : ''}">${rowsHTML}</ol>
     </div>`;
 
+  meter.querySelectorAll('.row-item').forEach((item, index) => {
+    const daily = rows[index].project.daily;
+    const chart = item.querySelector<HTMLElement>('.drill-days');
+    if (chart && daily?.length) {
+      item.querySelector('.row')?.addEventListener('click', () => mountDailyChart(chart, daily), { once: true });
+    }
+  });
   wireDrilldowns(meter);
 }
 
@@ -358,16 +345,16 @@ function wireDrilldowns(container: HTMLElement): void {
     });
   }
 
-  container.addEventListener('click', (event) => {
-    const copyButton = (event.target as Element).closest<HTMLButtonElement>('[data-copy-link]');
-    if (!copyButton) return;
-    const id = copyButton.dataset.copyLink ?? '';
-    const url = new URL(location.href);
-    url.hash = `project=${encodeURIComponent(id)}`;
-    navigator.clipboard.writeText(url.href).then(() => {
-      copyButton.classList.add('copied');
-      setTimeout(() => copyButton.classList.remove('copied'), 1600);
-    }).catch(() => {/* clipboard permission denied */});
+  container.querySelectorAll<HTMLButtonElement>('[data-copy-link]').forEach(copyButton => {
+    copyButton.onclick = () => {
+      const id = copyButton.dataset.copyLink ?? '';
+      const url = new URL(location.href);
+      url.hash = `project=${encodeURIComponent(id)}`;
+      navigator.clipboard.writeText(url.href).then(() => {
+        copyButton.classList.add('copied');
+        setTimeout(() => copyButton.classList.remove('copied'), 1600);
+      }).catch(() => {/* clipboard permission denied */});
+    };
   });
 }
 

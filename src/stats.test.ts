@@ -8,6 +8,7 @@ import {
   hasTokenData,
   providersOf,
   sumTokenUsage,
+  trendBuckets,
 } from './stats.ts';
 import type { ClockworkExport, ClockworkProject, TokenUsage } from './clockwork.ts';
 
@@ -282,4 +283,25 @@ test('minimum-session filtering drops all unattributable token blocks', () => {
   assert.ok(Object.values(filtered.totals.by_provider ?? {}).every((t) => t.tokens === undefined));
   assert.ok(filtered.projects.every((p) => p.tokens === undefined));
   assert.ok(filtered.projects.every((p) => p.daily?.every((d) => d.tokens === undefined)));
+});
+
+test('all-time trend spans the export, including inactive days', () => {
+  const daily = ['2023-01-01', '2023-02-10'].map(date => ({ date, minutes: 15, prompts: 1 }));
+  const data = { ...combined, projects: [{ ...combined.projects[0], daily }] };
+  const bars = trendBuckets(data, 'all');
+  assert.equal(bars.length, 41);
+  assert.equal(bars[0].minutes, 15);
+  assert.equal(bars[1].minutes, 0);
+  assert.equal(bars[40].minutes, 15);
+  assert.deepEqual(trendBuckets(combined, 'all'), []);
+  assert.equal(trendBuckets(data, '30d').length, 30);
+});
+
+test('long histories preserve both endpoints and total minutes in bounded groups', () => {
+  const daily = ['2020-01-01', '2026-03-16'].map(date => ({ date, minutes: 15, prompts: 1 }));
+  const bars = trendBuckets({ ...combined, projects: combined.projects.map(p => ({ ...p, daily })) }, 'all');
+  assert.ok(bars.length <= 90);
+  assert.equal(bars[0].first, '2020-01-01');
+  assert.equal(bars[bars.length - 1].last, '2026-03-16');
+  assert.equal(bars.reduce((sum, bar) => sum + bar.minutes, 0), 90);
 });

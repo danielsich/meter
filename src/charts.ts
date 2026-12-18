@@ -6,7 +6,6 @@ import {
   formatNumber,
   formatTick,
   formatTokens,
-  shortDate,
 } from './display';
 import {
   activeDates,
@@ -23,7 +22,7 @@ import {
 import { escapeHtml } from './validate';
 
 export type ChartMetric = 'minutes' | 'prompts' | 'tokens';
-export type DaySort = 'date' | 'asc' | 'desc';
+type DaySort = 'recent' | 'date' | 'asc' | 'desc';
 
 /** 24-cell hour-of-day heatmap from a prompt-timestamp list. */
 export function heatmapHTML(prompts: number[]): string {
@@ -160,10 +159,11 @@ function sessionRhythmHTML(sessions: SessionEntry[], metric: ChartMetric): strin
 }
 
 /** Per-day horizontal bar chart for one project's daily breakdown. */
-export function dayBarsHTML(
+function dayBarsHTML(
   daily: DailyEntry[],
   metric: ChartMetric,
   daySort: DaySort,
+  expanded: boolean,
 ): string {
   const byDate = sortedDaily(daily);
   const usePrompts = metric === 'prompts';
@@ -173,55 +173,67 @@ export function dayBarsHTML(
   const days =
     daySort === 'asc' ? [...byDate].sort((a, b) => valueOf(a) - valueOf(b)) :
     daySort === 'desc' ? [...byDate].sort((a, b) => valueOf(b) - valueOf(a)) :
-    byDate;
+    daySort === 'recent' ? byDate.reverse() : byDate;
   let max = 1;
   for (const day of days) {
     const value = valueOf(day);
     if (value > max) max = value;
   }
-  const rows = days
-    .map((day) => {
-      const width = ((valueOf(day) / max) * 100).toFixed(1);
-      const primary = useTokens
-        ? `${formatTokens(day.tokens?.total ?? 0)}<span class="unit">tok</span>`
-        : usePrompts
-        ? `${formatNumber(day.prompts)}<span class="unit">p</span>`
-        : formatMinutes(day.minutes);
-      const secondary = useTokens
-        ? `${formatNumber(day.tokens?.responses ?? 0)}<span class="unit">r</span>`
-        : usePrompts
-        ? formatMinutes(day.minutes)
-        : `${formatNumber(day.prompts)}<span class="unit">p</span>`;
-      return `
-      <div class="daybar">
-        <span class="db-date">${escapeHtml(shortDate(day.date))}</span>
-        <span class="db-track"><span class="db-fill" style="width:${width}%"></span></span>
-        <span class="db-min">${primary}</span>
-        <span class="db-p">${secondary}</span>
-      </div>`;
-    })
-    .join('');
-  return `<div class="daybars">${rows}</div>`;
+  const visible = expanded ? days : days.slice(0, 5);
+  return visible.map(day => {
+    const width = ((valueOf(day) / max) * 100).toFixed(1);
+    const value = useTokens ? formatTokens(valueOf(day))
+      : usePrompts ? formatNumber(day.prompts) : formatMinutes(day.minutes);
+    const detail = useTokens
+      ? `${formatNumber(day.tokens?.responses ?? 0)} responses`
+      : usePrompts ? formatMinutes(day.minutes) : `${formatNumber(day.prompts)} prompts`;
+    return `<div class="daybar">
+      <time title="${escapeHtml(day.date)}">${escapeHtml(formatDayLabel(day.date))}</time>
+      <span class="db-track"><span style="width:${width}%"></span></span>
+      <span class="db-value">${value}</span>
+      <span class="db-detail">${detail}</span>
+    </div>`;
+  }).join('');
 }
 
-export function dayBarsToggleHTML(
-  metric: ChartMetric,
-  daySort: DaySort,
-  hasTokens: boolean,
-): string {
-  const metricButton = (value: ChartMetric, label: string) =>
-    `<button class="toggle-btn${metric === value ? ' active' : ''}" data-metric="${value}" type="button">${label}</button>`;
-  const sortButton = (value: Exclude<DaySort, 'date'>, label: string) =>
-    `<button class="toggle-btn${daySort === value ? ' active' : ''}" data-day-sort="${value}" type="button" title="${value === 'asc' ? 'Least first' : 'Most first'}">${label}</button>`;
-  return `
-    <div class="chart-controls">
-      <div class="chart-toggle" role="group" aria-label="Y axis metric">
-        ${metricButton('minutes', 'time')}${metricButton('prompts', 'prompts')}${hasTokens ? metricButton('tokens', 'tokens') : ''}
+/** Keep project controls local so changing the chart preserves focus and scroll. */
+export function mountDailyChart(container: HTMLElement, daily: DailyEntry[]): void {
+  const hasTokens = daily.some(day => day.tokens);
+  container.innerHTML = `
+    <div class="chart-header">
+      <h4>Daily activity</h4>
+      <div class="chart-controls">
+        <select aria-label="Daily metric">
+          <option value="minutes">Time</option>
+          <option value="prompts">Prompts</option>
+          ${hasTokens ? '<option value="tokens">Tokens</option>' : ''}
+        </select>
+        <select aria-label="Sort days">
+          <option value="recent">Newest first</option>
+          <option value="date">Oldest first</option>
+          <option value="desc">Highest first</option>
+          <option value="asc">Lowest first</option>
+        </select>
       </div>
-      <div class="chart-toggle" role="group" aria-label="Sort order">
-        ${sortButton('asc', '↑')}${sortButton('desc', '↓')}
-      </div>
-    </div>`;
+    </div>
+    <div class="daybars"></div>
+    <button class="more-days" type="button" aria-expanded="false" ${daily.length <= 5 ? 'hidden' : ''}></button>`;
+  const [metric, sort] = container.querySelectorAll('select');
+  const more = container.querySelector('button')!;
+  const bars = container.querySelector<HTMLElement>('.daybars')!;
+  let expanded = false;
+  function draw() {
+    bars.innerHTML = dayBarsHTML(daily, metric.value as ChartMetric, sort.value as DaySort, expanded);
+    more.textContent = expanded ? 'Show fewer days' : `Show all ${daily.length} days`;
+    more.setAttribute('aria-expanded', String(expanded));
+  }
+  container.addEventListener('change', draw);
+  more.addEventListener('click', () => {
+    expanded = !expanded;
+    draw();
+    if (!expanded) more.scrollIntoView({ block: 'nearest' });
+  });
+  draw();
 }
 
 function tokenField(label: string, value: number): string {
@@ -296,24 +308,23 @@ function showsClaude(data: ClockworkExport): boolean {
   return data.provider === 'claude' || providersOf(data).includes('claude');
 }
 
-/**
- * Claude Code's /stats sums the usage block on every transcript line, and a
- * single response spans several lines that all repeat it. clockwork counts
- * each response once, so /stats reads roughly twice as high.
- */
 const STATS_GAP_NOTE = `<details class="token-why">
-  <summary>Why Claude Code's <code>/stats</code> shows a higher total</summary>
+  <summary>Why Claude Desktop can show fewer tokens than CLI <code>/stats</code></summary>
   <div class="token-why-body">
-    <p>Claude Code writes one log line for each part of a response: its thinking,
-    its text, and every tool call. Each of those lines repeats the full token
-    usage of that response.</p>
-    <p><code>/stats</code> adds up every line, so a response split across four
-    lines is counted four times. clockwork counts each response once by its
-    message id, which is what the model actually used. On real logs the
-    <code>/stats</code> total comes out about twice as high, for every model.</p>
-    <p><code>/stats</code> is also recalculated about once a day, so your most
-    recent work can be missing there. Codex logs a running total instead and
-    isn't affected.</p>
+    <p>In one example, Claude Desktop showed 517.2M tokens for Opus 4.8, or
+    50.6% of all tokens. That puts the app total at about <strong>1.02B</strong>.
+    The CLI showed <strong>2.5B</strong>. Both included cache reads.</p>
+    <p><strong>One response can appear on several log lines.</strong> Text and
+    tool calls can each repeat the same token counts. Some versions of Claude
+    Code have reportedly <a href="https://github.com/anthropics/claude-code/issues/91775">counted each line</a>.
+    If three lines repeat a 1,000-token response, that adds up to 3,000 tokens.
+    Clockwork counts that message ID once, so meter shows 1,000.</p>
+    <p><strong>The app can also have less history.</strong> Desktop counts sessions
+    saved on this computer and excludes cloud sessions. Users have also reported
+    <a href="https://github.com/anthropics/claude-code/issues/85509">gaps in Desktop’s daily records</a>
+    even with “All time” selected.</p>
+    <p>To compare, select Claude alone and match the dates and sessions across
+    views. The totals alone can’t tell you which records differ.</p>
   </div>
 </details>`;
 
@@ -365,6 +376,7 @@ export function renderActivity(
     : '';
 
   activity.innerHTML = `
+    <h2>Activity</h2>
     ${streakCards}
     <div class="cal-heat">
       <div class="calendar"><h3>Last 12 weeks</h3>${contributionHTML(data)}</div>

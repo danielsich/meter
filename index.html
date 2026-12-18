@@ -4,54 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <title>meter | Clockwork readout</title>
+    <title>meter | Clockwork activity</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <div id="app">
       <header class="masthead">
-        <div class="wordmark">
-          <span class="mark">meter</span>
-          <span class="sub">clockwork readout</span>
-        </div>
-        <div class="masthead-right">
-          <div id="meta" class="meta"></div>
-          <div class="actions">
-            <a
-              class="btn link"
-              href="https://github.com/danielsich/clockwork"
-              target="_blank"
-              rel="noopener noreferrer"
-              >clockwork CLI ↗</a
-            >
-            <button id="export" class="btn ghost" type="button">Export PNG</button>
-            <button id="load" class="btn" type="button">Load .json</button>
-            <button id="reset" class="btn ghost" type="button" hidden>
-              Sample data
-            </button>
-            <input
-              id="file-input"
-              type="file"
-              accept=".json,application/json"
-              hidden
-            />
-          </div>
+        <h1 class="mark"><img src="/favicon.svg" width="30" height="30" alt="">meter</h1>
+        <div class="actions">
+          <button id="reset" class="btn ghost" type="button" hidden>Sample data</button>
+          <button id="load" class="btn" type="button">Open export</button>
+          <input
+            id="file-input"
+            type="file"
+            accept=".json,application/json"
+            hidden
+          />
         </div>
       </header>
 
-      <div id="sample-note"></div>
-
+      <div class="context">
+        <div id="meta" class="meta"></div>
+        <span>Your file stays on your device.</span>
+      </div>
       <details id="howto" class="howto">
-        <summary>How to use meter</summary>
+        <summary>Getting started</summary>
         <div class="howto-body">
-          <p>
-            This dashboard starts with <strong>synthetic sample data</strong>. To
-            see your own activity, load a clockwork export. The file stays in
-            your browser and is never uploaded.
-          </p>
           <ol>
             <li>
-              Install the CLI:
+              Install the <a href="https://github.com/danielsich/clockwork">clockwork CLI</a>.
               <div class="cmd">
                 <pre><code>pip install clockwork-cli</code></pre>
                 <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy command">
@@ -61,7 +42,7 @@
               </div>
             </li>
             <li>
-              Generate an export:
+              Export your activity.
               <div class="cmd">
                 <pre><code>clockwork both export --tokens &gt; clockwork-data.json</code></pre>
                 <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy command">
@@ -69,63 +50,60 @@
                   <svg class="i-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
                 </button>
               </div>
-              Use <code>claude</code> or <code>codex</code> instead of
-              <code>both</code> to scope to a single tool.
-              Omit <code>--tokens</code> if you only need time and prompt views.
-              <p class="howto-note">
-                Claude Code prunes local session transcripts by default, so a
-                <code>claude</code> export only covers roughly the last 30 days
-                (<a href="https://code.claude.com/docs/en/data-usage" target="_blank" rel="noopener noreferrer"><code>cleanupPeriodDays</code></a>).
-                Codex keeps its sessions until you delete them, so a
-                <code>codex</code> export usually goes back further.
-              </p>
             </li>
-            <li>
-              Click <strong>Load .json</strong> above (or drag the file onto the
-              page) to view it here.
-            </li>
+            <li>Choose <strong>Open export</strong> or drop the JSON file here.</li>
           </ol>
-          <p class="howto-privacy">
-            Privacy: your browser reads the file locally with the File API. It
-            never leaves your device. This site does not send it to GitHub or
-            anywhere else. See the <a href="/privacy.html">privacy policy</a>.
-          </p>
         </div>
       </details>
-      <div id="provider-bar" class="range-bar provider-bar" role="group" aria-label="Filter by tool" hidden></div>
-      <div id="range-bar" class="range-bar" role="group" aria-label="Date range filter"></div>
-      <div id="session-bar" class="range-bar" role="group" aria-label="Minimum session length"></div>
-
-      <section id="readout" class="readout" aria-live="polite"></section>
-      <section id="token-usage" class="token-usage" aria-live="polite"></section>
-      <section id="activity" class="activity"></section>
-      <main id="meter" class="panel"></main>
-
+      <main>
+        <div class="toolbar">
+          <div id="range-bar" class="range-bar" role="group" aria-label="Date range"></div>
+          <div id="provider-bar" class="range-bar provider-bar" role="group" aria-label="Tool" hidden></div>
+          <div id="session-bar"></div>
+        </div>
+        <section id="readout" class="readout" aria-live="polite"></section>
+        <div id="recap-banner" hidden>
+          <div class="recap-visual" aria-hidden="true"><canvas width="840" height="360"></canvas></div>
+          <div class="recap-intro">
+            <h2>Your coding mixtape</h2>
+            <div id="recap-actions" class="actions"></div>
+          </div>
+        </div>
+        <div class="section-head">
+          <h2>Projects</h2>
+          <div class="actions">
+            <button id="export" class="btn ghost" type="button">Export PNG</button>
+          </div>
+        </div>
+        <div id="meter" class="panel"></div>
+        <section id="activity" class="activity"></section>
+        <details class="tokens" hidden>
+          <summary>Token usage</summary>
+          <div id="token-usage" class="token-usage"></div>
+        </details>
+      </main>
       <footer class="site-footer">
-        <div class="footer-main">
-          &copy; 2026 Daniel Sich
-          &middot;
-          <a href="https://danielsi.ch" target="_blank" rel="noopener noreferrer">GitHub</a>
-          &middot;
-          <a href="https://danielsich.com" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-        </div>
-        <div class="footer-sub">
-          Powered by the <a href="https://github.com/danielsich/clockwork" target="_blank" rel="noopener noreferrer">clockwork CLI</a>
-          &middot; <a href="https://github.com/danielsich/meter" target="_blank" rel="noopener noreferrer">Source</a>
-          &middot; Not for profit
-          &middot; <a href="/privacy.html">Privacy</a>
-          &middot; <a href="/imprint.html">Imprint</a>
-          &middot; <a href="/licenses.html">Font licences</a>
-        </div>
-        <div class="footer-legal" role="note" aria-label="Independence and trademark notice">
-          <strong>Independent project.</strong> meter is not affiliated with,
-          endorsed by, sponsored by, or otherwise associated with Anthropic or
-          OpenAI. References to Claude, Claude Code, and Codex identify compatible
-          tools only. All trademarks and trade names belong to their respective
-          owners.
-        </div>
+        <span>© 2026 Daniel Sich</span>
+        <a href="https://github.com/danielsich/meter">Source</a>
+        <a href="/imprint.html">Imprint</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/licenses.html">Licences</a>
       </footer>
     </div>
+    <dialog id="recap" aria-label="Activity recap">
+      <div class="recap-controls">
+        <span id="recap-progress" aria-live="polite"></span>
+        <button type="button" class="btn" id="recap-play">Pause</button>
+        <button type="button" class="btn" id="recap-close" aria-label="Close recap">✕</button>
+      </div>
+      <div id="recap-track" role="group" aria-label="Jump to a recap card"></div>
+      <canvas width="1080" height="1350" role="img"></canvas>
+      <div class="recap-controls">
+        <button type="button" class="btn" id="recap-back" aria-label="Previous card">← Back</button>
+        <button type="button" class="btn" id="recap-save">Save PNG</button>
+        <button type="button" class="btn" id="recap-next">Next →</button>
+      </div>
+    </dialog>
     <div id="dropzone" class="dropzone" aria-hidden="true">
       <div class="dropzone-inner">
         <strong>Drop your clockwork export</strong>

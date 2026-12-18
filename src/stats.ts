@@ -367,6 +367,38 @@ export function presetToFilter(preset: RangePreset): DateFilter {
   };
 }
 
+/** Bound the number of bars, never the history represented by them. */
+export function trendBuckets(data: ClockworkExport, preset: RangePreset | 'all') {
+  const totals = minutesByDate(data);
+  const filter = preset === 'all' ? null : presetToFilter(preset);
+  let start = filter ? ordinal(filter.startDate) : Infinity;
+  let end = filter ? ordinal(filter.endDate) : -Infinity;
+  if (!filter) {
+    for (const date of totals.keys()) {
+      const day = ordinal(date);
+      if (!Number.isFinite(day)) continue;
+      start = Math.min(start, day);
+      end = Math.max(end, day);
+    }
+  }
+  if (end < start) return [];
+  const length = end - start + 1;
+  const step = length <= 90 ? 1 : 7 * Math.ceil(length / (90 * 7));
+  const buckets = Array.from({ length: Math.ceil(length / step) }, (_, index) => {
+    const first = start + index * step;
+    return {
+      first: ordinalToDateStr(first),
+      last: ordinalToDateStr(Math.min(first + step - 1, end)),
+      minutes: 0,
+    };
+  });
+  for (const [date, minutes] of totals) {
+    const bucket = buckets[Math.floor((ordinal(date) - start) / step)];
+    if (bucket) bucket.minutes += minutes;
+  }
+  return buckets;
+}
+
 /** True if any project has daily-level data (required for date filtering). */
 export function hasDateData(data: ClockworkExport): boolean {
   return data.projects.some((p) => p.daily && p.daily.length > 0);

@@ -7,157 +7,32 @@
     <title>Imprint | meter</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <style>
-      @import url('/fonts/spacegrotesk-latin-ext.woff2');
-      @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('/fonts/spacegrotesk-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-      @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('/fonts/spacegrotesk-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-      @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('/fonts/jetbrainsmono-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-      @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('/fonts/jetbrainsmono-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-    </style>
-    <style>
-      :root {
-        color-scheme: dark;
-        --ink: #10151a;
-        --panel: #171e25;
-        --line: #2b3743;
-        --paper: #e8e4d9;
-        --muted: #8a97a2;
-        --brass: #d8a24a;
-        --brass-hi: #f0c46a;
-        --display: 'Space Grotesk', system-ui, sans-serif;
-        --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        min-height: 100vh;
-        background: radial-gradient(120% 90% at 50% -10%, #18212a 0%, var(--ink) 60%) fixed;
-        color: var(--paper);
-        font-family: var(--display);
-        line-height: 1.6;
-        -webkit-font-smoothing: antialiased;
-      }
-      .page {
-        max-width: 680px;
-        margin: 0 auto;
-        padding: clamp(1.5rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2rem) 3rem;
-      }
-      header {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        padding-bottom: 1.1rem;
-        border-bottom: 1px solid var(--line);
-        margin-bottom: 3rem;
-      }
-      .wordmark { display: flex; align-items: baseline; gap: 0.7rem; }
-      .mark {
-        font-size: 1.5rem;
-        font-weight: 700;
-        letter-spacing: -0.03em;
-        padding-bottom: 0.15rem;
-        border-bottom: 2px solid var(--brass);
-      }
-      .sub {
-        font-family: var(--mono);
-        font-size: 0.72rem;
-        letter-spacing: 0.22em;
-        text-transform: uppercase;
-        color: var(--muted);
-      }
-      nav a {
-        font-family: var(--mono);
-        font-size: 0.75rem;
-        color: var(--muted);
-        text-decoration: none;
-      }
-      nav a:hover { color: var(--brass-hi); }
-      h1 {
-        font-size: 1.4rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        margin: 0 0 0.25rem;
-      }
-      .updated {
-        font-family: var(--mono);
-        font-size: 0.75rem;
-        color: var(--muted);
-        margin-bottom: 2.5rem;
-      }
-      h2 {
-        font-size: 0.8rem;
-        font-family: var(--mono);
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
-        color: var(--brass-hi);
-        margin: 2.5rem 0 0.6rem;
-      }
-      p { margin: 0 0 1rem; color: var(--paper); }
-      .addr { font-style: normal; }
-      .addr .line { display: block; }
-      a { color: var(--brass-hi); }
-      a:hover { color: var(--paper); }
-      .legal-nav {
-        max-width: 680px;
-        margin: 0 auto;
-        padding: 1.5rem clamp(1rem, 4vw, 2rem) 4rem;
-        border-top: 1px solid var(--line);
-        font-family: var(--mono);
-        font-size: 0.75rem;
-        color: var(--muted);
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem 1rem;
-      }
-      .legal-nav a { color: var(--muted); text-decoration: none; }
-      .legal-nav a:hover { color: var(--brass-hi); }
-      .legal-nav a[aria-current] { color: var(--paper); }
-      :focus-visible {
-        outline: 2px solid var(--brass-hi);
-        outline-offset: 2px;
-        border-radius: 4px;
-      }
-    </style>
+    <link rel="stylesheet" href="/legal.css">
   </head>
   <body>
-    <div class="page">
-      <header>
-        <div class="wordmark">
-          <span class="mark">meter</span>
-          <span class="sub">clockwork readout</span>
-        </div>
-        <nav><a href="/">← back</a></nav>
-      </header>
-
-      <h1>Imprint</h1>
-      <p class="updated">Information pursuant to § 18 (1) MStV and § 5 DDG</p>
-
-      <h2>Operator</h2>
-      <address class="addr">
-        <span class="line">Daniel Sich</span>
-        <span class="line">Freisinger Landstraße 45a</span>
-        <span class="line">85748 Garching bei München</span>
-        <span class="line">Germany</span>
-      </address>
-
-      <h2>Contact</h2>
-      <p>
-        Phone: <a href="tel:+4915783484324">+49 1578 3484324</a><br />
-        Email: <a href="mailto:contact@danielsi.ch">contact@danielsi.ch</a>
-      </p>
-
-      <h2>About this site</h2>
-      <p>meter is a free portfolio project that displays activity data from the clockwork CLI. It does not sell goods or services or enter into contracts. The operator runs no server. GitHub Pages hosts the site and logs requests, while the mailbox provider processes email sent to the address above. The <a href="/privacy.html">privacy policy</a> explains both.</p>
-
-      <h2>Independence and trademarks</h2>
-      <p>meter is an independent project. It is not affiliated with, endorsed by, sponsored by, or otherwise associated with Anthropic or OpenAI. References to Claude, Claude Code, and Codex identify compatible tools only. All trademarks and trade names belong to their respective owners.</p>
-    </div>
-
-    <nav class="legal-nav" aria-label="Legal">
-      <a href="/">← Dashboard</a>
+    <header><a href="/">← meter</a></header>
+    <main>
+      <section>
+        <h1>Imprint</h1>
+        <small>Section 18(1) MStV · Section 5 DDG</small>
+        <h2>Operator</h2>
+        <address class="addr">
+          <span class="line">Daniel Sich</span>
+          <span class="line">Freisinger Landstraße 45a</span>
+          <span class="line">85748 Garching bei München</span>
+          <span class="line">Germany</span>
+        </address>
+        <p><a href="tel:+4915783484324">+49 1578 3484324</a><br><a href="mailto:contact@danielsi.ch">contact@danielsi.ch</a></p>
+        <h2>About meter</h2>
+        <p>meter is a free, independent portfolio project for viewing clockwork exports. It has no affiliation with Anthropic or OpenAI. Claude, Claude Code and Codex identify compatible tools.</p>
+        <p>See the <a href="/privacy.html">privacy policy</a> for details about hosting and email.</p>
+      </section>
+    </main>
+    <nav>
+      <a href="/">meter</a>
+      <a href="/imprint.html">Imprint</a>
       <a href="/privacy.html">Privacy</a>
-      <a href="/imprint.html" aria-current="page">Imprint</a>
-      <a href="/licenses.html">Font licences</a>
+      <a href="/licenses.html">Licences</a>
     </nav>
   </body>
 </html>

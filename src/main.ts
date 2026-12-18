@@ -1,9 +1,9 @@
 import './styles.css';
+import { renderRecapActions } from './recap-view';
 import {
   renderActivity,
   renderTokenUsage,
   type ChartMetric,
-  type DaySort,
 } from './charts';
 import type { ClockworkExport, ClockworkProject } from './clockwork';
 import {
@@ -15,6 +15,8 @@ export { formatMinutes } from './display';
 import { exportMeterPNG } from './export-png';
 import { initProjectDeepLink, renderProjects } from './projects';
 import {
+  trendBuckets,
+  ordinal,
   filterByMinSession,
   filterByProvider,
   filterExport,
@@ -48,7 +50,6 @@ let _activePreset: RangePreset | 'all' = 'all';
 let _providerFilter: string = 'all';
 let _minSession: number = 0;
 let _yMetric: ChartMetric = 'minutes';
-let _daySort: DaySort = 'date';
 
 function applyFilter(data: ClockworkExport, filter: DateFilter | null): ClockworkExport {
   return filter ? filterExport(data, filter) : data;
@@ -68,7 +69,7 @@ function renderRangeBar(data: ClockworkExport): void {
     .map((p) => {
       const active = p.key === _activePreset;
       const disabled = !hasDates && p.key !== 'all';
-      return `<button class="range-btn${active ? ' active' : ''}" data-preset="${p.key}"${disabled ? ' disabled' : ''} type="button">${p.label}</button>`;
+      return `<button class="range-btn${active ? ' active' : ''}" aria-pressed="${active}" data-preset="${p.key}"${disabled ? ' disabled' : ''} type="button">${p.label}</button>`;
     })
     .join('');
   const hint = !hasDates
@@ -79,6 +80,7 @@ function renderRangeBar(data: ClockworkExport): void {
     btn.addEventListener('click', () => {
       _activePreset = (btn.dataset.preset ?? 'all') as RangePreset | 'all';
       if (_rawData) rerender(_rawData);
+      bar.querySelector<HTMLButtonElement>('[data-preset].active')?.focus();
     });
   });
 }
@@ -94,20 +96,16 @@ function renderSessionBar(data: ClockworkExport): void {
   const bar = el('session-bar');
   if (!bar) return;
   const hasSessions = hasSessionData(data);
-  const buttons = SESSION_PRESETS.map((p) => {
-    const active = p.value === _minSession;
-    const disabled = !hasSessions && p.value > 0;
-    return `<button class="range-btn${active ? ' active' : ''}" data-session="${p.value}"${disabled ? ' disabled' : ''} type="button">${p.label}</button>`;
-  }).join('');
-  const hint = !hasSessions
-    ? `<span class="range-hint">use <code>--detail sessions</code> to filter</span>`
-    : '';
-  bar.innerHTML = `<span class="range-label">min session</span>${buttons}${hint}`;
-  bar.querySelectorAll<HTMLButtonElement>('[data-session]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      _minSession = Number(btn.dataset.session ?? 0);
-      if (_rawData) rerender(_rawData);
-    });
+  bar.innerHTML = hasSessions
+    ? `<label>Sessions <select>${SESSION_PRESETS.map(({ label, value }) =>
+        `<option value="${value}" ${value === _minSession ? 'selected' : ''}>${label}</option>`,
+      ).join('')}</select></label>`
+    : '<span class="range-hint">Session filter needs <code>--detail sessions</code></span>';
+  const select = bar.querySelector('select');
+  select?.addEventListener('change', () => {
+    _minSession = Number(select.value);
+    if (_rawData) rerender(_rawData);
+    bar.querySelector('select')?.focus();
   });
 }
 
@@ -132,7 +130,7 @@ function renderProviderBar(providers: string[]): void {
   const buttons = choices
     .map((key) => {
       const active = key === _providerFilter;
-      return `<button class="range-btn${active ? ' active' : ''}" data-provider="${escapeHtml(key)}" type="button">${escapeHtml(label(key))}</button>`;
+      return `<button class="range-btn${active ? ' active' : ''}" aria-pressed="${active}" data-provider="${escapeHtml(key)}" type="button">${escapeHtml(label(key))}</button>`;
     })
     .join('');
 
@@ -151,6 +149,7 @@ function renderProviderBar(providers: string[]): void {
     btn.addEventListener('click', () => {
       _providerFilter = btn.dataset.provider ?? 'all';
       if (_rawData) rerender(_rawData);
+      bar.querySelector<HTMLButtonElement>('[data-provider].active')?.focus();
     });
   });
 }
@@ -162,13 +161,7 @@ function wireMetricToggle(): void {
       if (_rawData) rerender(_rawData);
     });
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-day-sort]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const s = (btn.dataset.daySort ?? 'asc') as 'asc' | 'desc';
-      _daySort = _daySort === s ? 'date' : s;
-      if (_rawData) rerender(_rawData);
-    });
-  });
+
 }
 
 function applyAllFilters(data: ClockworkExport): ClockworkExport {
@@ -213,6 +206,7 @@ function rerender(data: ClockworkExport): void {
     activitySource = data;
   }
 
+  document.querySelector('.section-head')?.removeAttribute('hidden');
   renderProviderBar(providers);
   renderRangeBar(data);
   renderSessionBar(data);
@@ -224,8 +218,13 @@ function rerender(data: ClockworkExport): void {
   }
   renderReadout(view, compareView);
   renderTokenUsage(el('token-usage'), view, compareView);
-  renderActivity(el('activity'), applyAllFilters(activitySource), _yMetric);
-  renderProjects(el('meter'), view, compareView, mergeByPath, _yMetric, _daySort);
+  const activity = applyAllFilters(activitySource);
+  renderRecapActions(activity, _compareData ? compareView : null,
+    _currentSource?.kind === 'published', _activePreset, _minSession);
+  renderActivity(el('activity'), activity, _yMetric);
+  if (!_compareData) renderTrend(activity);
+  document.querySelector('.tokens')?.removeAttribute('hidden');
+  renderProjects(el('meter'), view, compareView, mergeByPath);
   initProjectDeepLink();
   wireMetricToggle();
 }
@@ -238,12 +237,14 @@ function clear(...ids: string[]): void {
 }
 
 function renderError(headline: string, detail: string): void {
-  clear('meta', 'readout', 'token-usage', 'activity', 'sample-note');
+  el('recap-banner')?.setAttribute('hidden', '');
+  clear('recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
+  document.querySelector('.section-head')?.setAttribute('hidden', '');
+  document.querySelector('.tokens')?.setAttribute('hidden', '');
   const meter = el('meter');
   if (!meter) return;
   meter.innerHTML = `
     <div class="notice">
-      <span class="notice-mark">no signal</span>
       <p class="notice-head">${escapeHtml(headline)}</p>
       <p class="notice-detail">${escapeHtml(detail)}</p>
     </div>`;
@@ -258,7 +259,7 @@ function renderMeta(data: ClockworkExport, source: Source, compare?: ClockworkEx
       : '';
   const providerChips = compare
     ? `<span class="chip chip-a">${escapeHtml(data.provider)}</span><span class="chip-vs">vs</span><span class="chip chip-b">${escapeHtml(compare.provider)}</span><button class="clear-compare" id="clear-compare" type="button" title="Exit comparison mode">✕ compare</button>`
-    : `<span class="chip">${escapeHtml(data.provider)}</span>`;
+    : `<span class="chip">${source.kind === 'published' ? 'Sample data' : escapeHtml(data.provider)}</span>`;
   meta.innerHTML = `
     ${providerChips}
     <span class="gen">updated ${escapeHtml(formatGeneratedAt(data.generated_at))}</span>
@@ -283,44 +284,43 @@ function renderReadout(data: ClockworkExport, compare?: ClockworkExport | null):
   readout.innerHTML = `
     <div class="total">
       <span class="total-value">${formatMinutes(minutes)}</span>
-      <span class="total-label">total time logged</span>
+      <span class="total-label">Time logged</span>
     </div>
     <dl class="secondary">
       <div class="metric">
-        <dt>prompts</dt><dd>${formatNumber(prompts)}</dd>
+        <dt>Prompts</dt><dd>${formatNumber(prompts)}</dd>
       </div>
       <div class="metric">
-        <dt>sessions</dt><dd>${formatNumber(sessions)}</dd>
+        <dt>Sessions</dt><dd>${formatNumber(sessions)}</dd>
       </div>
       <div class="metric">
-        <dt>projects</dt><dd>${formatNumber(projects)}</dd>
+        <dt>Projects</dt><dd>${formatNumber(projects)}</dd>
       </div>
     </dl>`;
 }
 
 
 
-/** The built-in placeholder written by scripts/prepare-data.mjs. */
-function isSampleData(data: ClockworkExport): boolean {
-  return (
-    data.provider === 'sample' ||
-    (data.projects.length === 1 && data.projects[0].id === 'sample')
-  );
-}
-
-/** When only placeholder data is loaded, invite the visitor to load their own. */
-function renderSampleState(data: ClockworkExport): void {
-  const note = el('sample-note');
-  const sample = isSampleData(data);
-  if (note) {
-    note.innerHTML = sample
-      ? `<div class="banner">You're viewing <strong>sample data</strong>. Select <strong>Load .json</strong> to view your own clockwork export. The file stays in your browser and is never uploaded.</div>`
-      : '';
-  }
-  if (sample) {
-    const howto = el('howto') as HTMLDetailsElement | null;
-    if (howto) howto.open = true;
-  }
+/** Show a bounded UTC timeline even when an export spans years. */
+function renderTrend(data: ClockworkExport): void {
+  const buckets = trendBuckets(data, _activePreset);
+  const peak = Math.max(0, ...buckets.map(bucket => bucket.minutes));
+  if (!peak) return;
+  const { first, last } = buckets[0];
+  const step = ordinal(last) - ordinal(first) + 1;
+  const period = step === 1 ? 'Daily' : step === 7 ? 'Weekly' : `Every ${step / 7} weeks`;
+  const range = (from: string, to: string) => from === to ? from : `${from} – ${to}`;
+  const caption = _activePreset === 'all'
+    ? `${range(first, buckets[buckets.length - 1].last)} · ${period}`
+    : `Last ${buckets.length} days`;
+  const bars = buckets.map(({ first, last, minutes }) =>
+    `<span title="${range(first, last)} · ${formatMinutes(minutes)}" style="height:${100 * minutes / peak}%"></span>`,
+  ).join('');
+  el('readout')?.insertAdjacentHTML('beforeend', `
+    <figure class="trend">
+      <div>${bars}</div>
+      <figcaption><span>${caption} · UTC</span>Peak ${formatMinutes(peak)}</figcaption>
+    </figure>`);
 }
 
 /** Validate a parsed export and render it, or show a clear error. */
@@ -345,10 +345,8 @@ function show(data: ClockworkExport, source: Source): void {
   _providerFilter = 'all';
   _minSession = 0;
   _yMetric = 'minutes';
-  _daySort = 'date';
   renderMeta(data, source);
   rerender(data);
-  renderSampleState(data);
 }
 
 function setResetVisible(visible: boolean): void {
