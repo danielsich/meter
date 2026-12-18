@@ -1,11 +1,12 @@
 import { paint, ribbon } from './recap-art';
 import type { ClockworkExport } from './clockwork';
-import { recapCards, type RecapCard } from './recap';
+import { recapCards, recapTracklist, type RecapCard } from './recap';
 
 const dialog = document.querySelector<HTMLDialogElement>('#recap')!;
 const canvas = dialog.querySelector('canvas')!;
 const back = dialog.querySelector<HTMLButtonElement>('#recap-back')!;
 const next = dialog.querySelector<HTMLButtonElement>('#recap-next')!;
+const jump = dialog.querySelector<HTMLSelectElement>('#recap-jump')!;
 const progress = dialog.querySelector<HTMLElement>('#recap-progress')!;
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -13,6 +14,7 @@ const banner = document.querySelector<HTMLElement>('#recap-banner')!;
 const cover = banner.querySelector('canvas')!;
 const coverPen = cover.getContext('2d')!;
 const play = dialog.querySelector<HTMLButtonElement>('#recap-play')!;
+const flip = dialog.querySelector<HTMLButtonElement>('#recap-flip')!;
 const track = dialog.querySelector<HTMLElement>('#recap-track')!;
 let targetX = 0, targetY = 0, x = 0, y = 0;
 let coverFrame = 0, lastCover = 0;
@@ -51,7 +53,7 @@ new IntersectionObserver(([entry]) => {
 document.addEventListener('visibilitychange', refreshCover);
 motion.addEventListener('change', refreshCover);
 
-function openRecap(cards: RecapCard[], scope: string) {
+function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
   const pen = canvas.getContext('2d')!;
   const duration = 7500;
   let index = 0, elapsed = 0, frame = 0, last = 0;
@@ -65,6 +67,12 @@ function openRecap(cards: RecapCard[], scope: string) {
     return button;
   });
   track.replaceChildren(...segments);
+  jump.replaceChildren(...cards.map((card, i) => new Option((i + 1) + '. ' + card.title, String(i))));
+  jump.onpointerdown = () => playback(true);
+  jump.onchange = () => {
+    show(jump.selectedIndex);
+    next.focus({ preventScroll: true });
+  };
 
   function tick(now: number) {
     if (!dialog.open || paused) return;
@@ -91,11 +99,17 @@ function openRecap(cards: RecapCard[], scope: string) {
       frame = requestAnimationFrame(tick);
     }
   }
-  function show(i: number) {
+  let current = cards[0];
+  function show(i: number, reverse = false) {
     index = i;
+    jump.selectedIndex = i;
     elapsed = 0;
     const final = i === cards.length - 1;
-    const card = cards[i];
+    const card = reverse && final && tracklist ? tracklist : cards[i];
+    current = card;
+    flip.hidden = !final || !tracklist;
+    flip.textContent = reverse ? 'Persona' : 'Tracklist';
+    flip.title = reverse ? 'Show your persona without project names' : 'Show your top projects by name';
     paint(pen, card, scope, 0);
     const description = [card.title, card.value, ...card.lines,
       ...(card.stats ?? []).map(pair => pair.join(' ')), scope].join('. ');
@@ -115,6 +129,7 @@ function openRecap(cards: RecapCard[], scope: string) {
     if (!motion.matches) canvas.animate([{ opacity: .5, transform: 'scale(.96)' },
       { opacity: 1, transform: 'scale(1)' }], 260);
   }
+  flip.onclick = () => show(index, current !== tracklist);
   back.onclick = () => show(index - 1);
   next.onclick = () => {
     if (index === cards.length - 1) {
@@ -124,6 +139,7 @@ function openRecap(cards: RecapCard[], scope: string) {
   };
   play.onclick = () => playback(!paused);
   dialog.onkeydown = event => {
+    if (event.target === jump) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     let destination = index;
     switch (event.key) {
@@ -157,7 +173,7 @@ function openRecap(cards: RecapCard[], scope: string) {
   dialog.querySelector<HTMLButtonElement>('#recap-save')!.onclick = () => {
     playback(true);
     const link = document.createElement('a');
-    link.download = `meter-recap-${cards[index].kind}.png`;
+    link.download = `meter-recap-${current.kind}.png`;
     link.href = canvas.toDataURL();
     link.click();
   };
@@ -165,8 +181,9 @@ function openRecap(cards: RecapCard[], scope: string) {
     cancelAnimationFrame(frame);
     refreshCover();
   };
-  dialog.showModal();
   show(0);
+  dialog.showModal();
+  play.focus({ preventScroll: true });
 }
 
 dialog.querySelector<HTMLButtonElement>('#recap-close')!.onclick = () => dialog.close();
@@ -183,9 +200,9 @@ export function renderRecapActions(data: ClockworkExport, compare: ClockworkExpo
     button.type = 'button';
     button.textContent = compare ? `${file.provider} recap` : 'Play recap';
     button.onclick = () => {
-      const scope = [sample ? 'Sample' : file.provider, range === 'all' ? 'All time' : range,
+      const scope = [sample ? 'Sample' : file.provider === 'both' ? 'Claude + Codex' : file.provider, range === 'all' ? 'All time' : range,
         minSession ? minSession + 'm+ sessions' : ''].filter(Boolean).join(' · ');
-      openRecap(recapCards(file, range !== 'all'), scope);
+      openRecap(recapCards(file, range !== 'all'), scope, recapTracklist(file));
     };
     actions.append(button);
   }

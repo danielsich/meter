@@ -1,9 +1,11 @@
-import type { ClockworkExport } from './clockwork';
-import { formatDayLabel, formatNumber, formatTokens } from './display.ts';
-import { computeStreaks, hourHistogram, minutesByDate, ordinal } from './stats.ts';
+import type { ClockworkExport, SessionEntry } from './clockwork';
+import { formatDayLabel, formatNumber, formatTokens, shortDate } from './display.ts';
+import { computeStreaks, hourHistogram, minutesByDate, ordinal, ordinalToDateStr } from './stats.ts';
 
 export interface RecapCard {
-  kind: 'time' | 'record' | 'peak' | 'streak' | 'hour' | 'tokens' | 'prompts' | 'finale';
+  kind: 'time' | 'record' | 'peak' | 'streak' | 'hour' | 'tokens' | 'tempo' | 'duet'
+    | 'take' | 'breakout' | 'finale' | 'tracklist' | 'weekday' | 'comeback'
+    | 'night' | 'single' | 'length' | 'models' | 'rush';
   title: string;
   bars?: number[];
   stats?: [string, string][];
@@ -21,12 +23,7 @@ function count(n: number, unit: string): string {
   return formatNumber(n) + ' ' + unit + (n === 1 ? '' : 's');
 }
 
-export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCard[] {
-  const { minutes, prompts, sessions, tokens } = data.totals;
-  if (!minutes && !sessions && !prompts && !tokens?.total) return [];
-
-  // A date filter can narrow daily minutes without narrowing summary session counts.
-  const knowSessions = !dateFiltered || data.projects.every(p => p.sessions !== undefined);
+function rankProjects(data: ClockworkExport) {
   const projects = new Map<string, { name: string; minutes: number }>();
   for (const p of data.projects) {
     const key = p.path ?? p.id;
@@ -34,19 +31,237 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     project.minutes += p.totals.minutes;
     projects.set(key, project);
   }
-  const ranked = [...projects.values()].sort((a, b) => b.minutes - a.minutes);
+  return [...projects.values()].sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+}
+
+// The back cover is opt-in. The default finale never includes project names.
+export function recapTracklist(data: ClockworkExport): RecapCard | undefined {
+  const songs = rankProjects(data).filter(p => p.minutes > 0).slice(0, 5);
+  if (!songs.length) return;
+  return {
+    kind: 'tracklist', title: 'Your tracklist', value: duration(data.totals.minutes),
+    lines: ['Top projects by time'],
+    stats: songs.map(p => [p.name, duration(p.minutes)]),
+    bars: songs.map(p => p.minutes / songs[0].minutes),
+  };
+}
+
+function breakout(data: ClockworkExport, dates: string[]): RecapCard | undefined {
+  // Compare equal calendar windows, including quiet days. A single workday
+  // on either side is too little evidence for a change in direction.
+  if (dates.length < 6 || !data.projects.every(p => p.daily?.length)) return;
+  const first = ordinal(dates[0]), last = ordinal(dates[dates.length - 1]);
+  const third = Math.floor((last - first + 1) / 3);
+  if (third < 3 || !Number.isFinite(third)) return;
+  const totals = [0, 0];
+  const days = [new Set<string>(), new Set<string>()];
+  const split = new Map<string, { name: string; time: number[] }>();
+  for (const project of data.projects) {
+    const key = project.path ?? project.id;
+    const item = split.get(key) ?? { name: project.name, time: [0, 0] };
+    for (const day of project.daily ?? []) {
+      const n = ordinal(day.date);
+      const side = n < first + third ? 0 : n > last - third ? 1 : -1;
+      if (side < 0 || !(day.minutes > 0)) continue;
+      days[side].add(day.date);
+      totals[side] += day.minutes;
+      item.time[side] += day.minutes;
+    }
+    split.set(key, item);
+  }
+  if (days.some(d => d.size < 2) || totals.some(t => t < 60)) return;
+  const [winner] = [...split.values()].map(({name, time}) => {
+    const before = time[0] / totals[0], after = time[1] / totals[1];
+    return {name, before, after, gain: after - before};
+  }).sort((a, b) => b.gain - a.gain);
+  if (!winner || winner.gain < .2) return;
+  const window = (start: number) => [start, start + third - 1]
+    .map(n => shortDate(ordinalToDateStr(n))).join('–');
+  return {
+    kind: 'breakout', title: 'Breakout track', value: winner.name,
+    bars: [winner.before, winner.after],
+    lines: [Math.round(winner.before * 100) + '% → ' + Math.round(winner.after * 100) + '% of your time',
+      window(first) + ' vs ' + window(last - third + 1) + ' UTC'],
+  };
+}
+
+function sessionHighlight(data: ClockworkExport) {
+  let best: { entry: SessionEntry; project: string } | undefined;
+  let marathons = 0;
+  for (const p of data.projects) {
+    for (const entry of p.sessions ?? []) {
+      if (!(entry.minutes > 0 && entry.end > entry.start) ||
+          !Number.isFinite(new Date(entry.start * 1000).getTime()) ||
+          !Number.isFinite(new Date(entry.end * 1000).getTime())) continue;
+      if (entry.minutes >= 180) marathons++;
+      if (!best || entry.minutes > best.entry.minutes) best = { entry, project: p.name };
+    }
+  }
+  if (!best) return;
+  const { entry, project } = best;
+  const start = new Date(entry.start * 1000), end = new Date(entry.end * 1000);
+  const time = (d: Date) => d.toTimeString().slice(0, 5);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+  const offset = day(end) - day(start);
+  const fraction = (d: Date) => (d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 1440;
+  const card: RecapCard = {
+    kind: 'take', title: 'The long take', value: duration(entry.minutes),
+    lines: ['Longest session · ' + project,
+      time(start) + ' – ' + time(end) + (offset ? ' (+' + count(offset, 'day') + ')' : '') + ' local'],
+    bars: [fraction(start), Math.min(1, offset + fraction(end) - fraction(start))],
+  };
+  return { card, marathons };
+}
+
+function calendarHighlights(data: ClockworkExport, daily: Map<string, number>, dates: string[]): RecapCard[] {
+  const cards: RecapCard[] = [];
+  if (!data.projects.every(p => p.daily?.length) || dates.length < 3) return cards;
+  const weekdays = Array<number>(7).fill(0);
+  let gap = 0, returnDate = '';
+  for (const [i, date] of dates.entries()) {
+    const day = new Date(date + 'T00:00:00Z').getUTCDay();
+    weekdays[(day + 6) % 7] += daily.get(date)!;
+    const missing = i ? ordinal(date) - ordinal(dates[i - 1]) - 1 : 0;
+    if (missing > gap) {
+      gap = missing;
+      returnDate = date;
+    }
+  }
+  const high = Math.max(...weekdays);
+  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  if (dates.length >= 7 && high > 0 && weekdays.filter(n => n === high).length === 1) {
+    cards.push({
+      kind: 'weekday', title: 'Your busiest weekday', value: names[weekdays.indexOf(high)],
+      bars: weekdays.map(n => n / high),
+      lines: [duration(high) + ' logged on this day of the week',
+        Math.round(100 * high / weekdays.reduce((a, b) => a + b)) + '% of your time · UTC'],
+    });
+  }
+
+  // A shared path can have separate daily rows for Claude and Codex.
+  const projects = new Map<string, { name: string; days: Map<string, number> }>();
+  for (const p of data.projects) {
+    const key = p.path ?? p.id;
+    const project = projects.get(key) ?? { name: p.name, days: new Map<string, number>() };
+    for (const day of p.daily ?? []) {
+      if (day.minutes > 0) project.days.set(day.date, (project.days.get(day.date) ?? 0) + day.minutes);
+    }
+    projects.set(key, project);
+  }
+  let comeback = '', comebackTime = 0, single = '', singleDate = '', best = 0, share = 0;
+  for (const { name, days } of projects.values()) {
+    const onReturn = days.get(returnDate) ?? 0;
+    if (onReturn > comebackTime) {
+      comeback = name;
+      comebackTime = onReturn;
+    }
+    const total = [...days.values()].reduce((a, b) => a + b, 0);
+    for (const [date, minutes] of days) {
+      if (minutes >= 120 && minutes > best && minutes / total > .7) {
+        best = minutes;
+        share = minutes / total;
+        singleDate = date;
+        single = name;
+      }
+    }
+  }
+  if (gap >= 3 && comeback) cards.push({
+    kind: 'comeback', title: 'The comeback', value: count(gap, 'day') + ' away',
+    lines: ['Back on ' + formatDayLabel(returnDate) + ' UTC', 'Most time that day · ' + comeback],
+  });
+  if (single && projects.size > 1) cards.push({
+    kind: 'single', title: 'One-hit wonder', value: single, bars: [share],
+    lines: [duration(best) + ' on ' + formatDayLabel(singleDate) + ' UTC',
+      Math.round(share * 100) + '% of this project’s time'],
+  });
+  return cards;
+}
+
+function sessionExtras(data: ClockworkExport): RecapCard[] {
+  const cards: RecapCard[] = [];
+  const lengths: number[] = [];
+  let latest = -1, finish: Date | undefined, project = '';
+  for (const p of data.projects) {
+    for (const s of p.sessions ?? []) {
+      if (!(s.minutes > 0 && s.end > s.start)) continue;
+      lengths.push(s.minutes);
+      const end = new Date(s.end * 1000);
+      const hour = end.getHours();
+      // Treat the time after midnight as the end of the previous night.
+      const clock = (hour + (hour < 5 ? 24 : 0)) * 60 + end.getMinutes();
+      if (clock >= 23 * 60 && clock > latest) {
+        latest = clock;
+        finish = end;
+        project = p.name;
+      }
+    }
+  }
+  if (lengths.length >= 5) {
+    lengths.sort((a, b) => a - b);
+    const mid = Math.floor(lengths.length / 2);
+    const median = (lengths[mid] + lengths[Math.floor((lengths.length - 1) / 2)]) / 2;
+    const bins = [15, 30, 60, 120, Infinity];
+    const counts = bins.map(() => 0);
+    for (const n of lengths) counts[bins.findIndex(limit => n < limit)]++;
+    cards.push({
+      kind: 'length', title: 'Your usual session', value: duration(median),
+      bars: counts.map(n => n / lengths.length),
+      lines: ['Median of ' + count(lengths.length, 'session'), count(counts[3] + counts[4], 'session') + ' lasted an hour or more.'],
+    });
+  }
+  if (finish) cards.push({
+    kind: 'night', title: 'Last call', value: finish.toTimeString().slice(0, 5),
+    lines: ['Latest finish between 23:00 and 05:00', finish.toLocaleDateString('en-US', {month:'short', day:'numeric'}) + ' local · ' + project],
+  });
+  return cards;
+}
+
+// Only use raw timestamps when they match the filtered prompt count. Session
+// duration filters can change the total without trimming the raw array.
+function promptRush(data: ClockworkExport): RecapCard | undefined {
+  if (data.projects.some(p => p.prompts?.length !== p.totals.prompts)) return;
+  const times = data.projects.flatMap(p => p.prompts ?? []).sort((a, b) => a - b);
+  let left = 0, start = 0, high = 0;
+  for (let right = 0; right < times.length; right++) {
+    while (times[right] - times[left] >= 3600) left++;
+    if (right - left + 1 > high) {
+      high = right - left + 1;
+      start = left;
+    }
+  }
+  if (high < 5 || high === times.length) return;
+  const bins = Array<number>(12).fill(0);
+  for (let i = start; i < start + high; i++) bins[Math.floor((times[i] - times[start]) / 300)]++;
+  const when = new Date(times[start] * 1000);
+  if (!Number.isFinite(when.getTime())) return;
+  return {
+    kind: 'rush', title: 'Your fastest hour', value: count(high, 'prompt'),
+    bars: bins.map(n => n / Math.max(...bins)),
+    lines: ['In 60 minutes starting at ' + when.toTimeString().slice(0, 5),
+      when.toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'}) + ' · local time'],
+  };
+}
+
+export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCard[] {
+  const { minutes, prompts, sessions, tokens } = data.totals;
+  if (!minutes && !sessions && !prompts && !tokens?.total) return [];
+
+  // A date filter can narrow daily minutes without narrowing summary session counts.
+  const knowSessions = !dateFiltered || data.projects.every(p => p.sessions !== undefined);
+  const ranked = rankProjects(data);
+  const projectCount = ranked.length;
   const top = ranked[0];
   const cards: RecapCard[] = [{
     kind: 'time',
     title: minutes >= 1440 ? 'Where did the days go?' : 'Look at the time.',
     value: duration(minutes),
-    lines: [(knowSessions ? count(sessions, 'session') + ' across ' : 'Across ') + count(projects.size, 'project'),
+    lines: [(knowSessions ? count(sessions, 'session') + ' across ' : 'Across ') + count(projectCount, 'project'),
       minutes >= 1440 ? 'That’s ' + count(Math.floor(minutes / 1440), 'whole day') + ' on the clock.' : count(prompts, 'prompt') + ' along the way'],
   }];
   if (top && top.minutes > 0 && minutes > 0) {
     cards.push({
       kind: 'record',
-      title: 'Your top project on repeat.',
+      title: 'On repeat · Your top project',
       bars: ranked.slice(0, 3).map(p => p.minutes / top.minutes),
       value: top.name,
       lines: [duration(top.minutes) + ' logged here',
@@ -54,25 +269,56 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     });
   }
 
+  if (minutes > 0 && prompts > 0) {
+    const rate = prompts * 60 / minutes;
+    cards.push({
+      kind: 'tempo', title: 'Your tempo', bars: [rate],
+      value: rate < .1 ? '<0.1' : formatNumber(Math.round(rate * 10) / 10),
+      lines: ['prompts per logged hour', count(prompts, 'prompt') + ' in ' + duration(minutes)],
+    });
+  }
+
+  const rush = promptRush(data);
+  if (rush) cards.push(rush);
+
+  const toolTime = (tool: string) => data.totals.by_provider?.[tool]?.minutes ??
+    data.projects.reduce((sum, p) => sum + (p.provider === tool ? p.totals.minutes : 0), 0);
+  const claude = toolTime('claude');
+  const codex = toolTime('codex');
+  if (claude > 0 && codex > 0 && Math.abs(claude + codex - minutes) < .01) {
+    const share = claude / (claude + codex);
+    const pct = Math.round(share * 100);
+    const split = pct === 0 ? '<1% / >99%' : pct === 100 ? '>99% / <1%' : pct + '% / ' + (100 - pct) + '%';
+    cards.push({
+      kind: 'duet', title: 'The duet', value: split, bars: [share],
+      lines: ['Claude · ' + duration(claude), 'Codex · ' + duration(codex)],
+    });
+  }
+
   const daily = minutesByDate(data);
+  const dates = [...daily.keys()].sort();
+  const rising = breakout(data, dates);
+  if (rising) cards.push(rising);
+  cards.push(...calendarHighlights(data, daily, dates));
+  const take = sessionHighlight(data);
+  if (take) cards.push(take.card);
   const streak = computeStreaks(new Set(daily.keys()));
   const peak = [...daily].sort((a, b) => b[1] - a[1])[0];
-  if (peak && peak[1] > 0) {
+  if (dates.length > 1 && peak && peak[1] > 0) {
     cards.push({
       kind: 'peak',
-      title: 'Your busiest day.',
-      bars: [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([, m]) => m / peak[1]),
+      title: 'Your busiest day',
+      bars: dates.map(date => daily.get(date)! / peak[1]),
       value: duration(peak[1]),
       lines: [formatDayLabel(peak[0]) + ', ' + peak[0].slice(0, 4) + ' UTC',
         count(streak.activeDays, 'active day') + ' in total'],
     });
     if (streak.longest > 1) {
-      const dates = [...daily.keys()].sort();
       const end = dates.findIndex((date, i) => i >= streak.longest - 1 &&
         ordinal(date) - ordinal(dates[i - streak.longest + 1]) === streak.longest - 1);
       if (end >= 0) cards.push({
         kind: 'streak',
-        title: 'Your longest streak.',
+        title: 'Your longest streak',
         value: count(streak.longest, 'day'),
         lines: ['No days off between', formatDayLabel(dates[end - streak.longest + 1]) +
           ' and ' + formatDayLabel(dates[end]) + '.'],
@@ -97,39 +343,60 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
         clock(hour) + ' and ' + clock(hour + 1) + ' local time.'],
     });
   }
+  cards.push(...sessionExtras(data));
   if (tokens?.total) {
-    const model = [...(tokens.by_model ?? [])].sort((a, b) => b.total - a.total)[0];
+    const models = (tokens.by_model ?? []).filter(m => m.total > 0).sort((a, b) => b.total - a.total);
+    const model = models[0];
+    const input = tokens.input + tokens.cache_read + tokens.cache_write;
+    let detail = count(tokens.responses, 'response');
+    if (tokens.output > 0 && tokens.reasoning >= tokens.output * .1 && tokens.reasoning <= tokens.output) {
+      detail = Math.round(tokens.reasoning * 100 / tokens.output) + '% of output tokens were reasoning.';
+    } else if (input > 0 && tokens.cache_read > 0) {
+      detail = Math.round(tokens.cache_read * 100 / input) + '% of input came from cache.';
+    }
     cards.push({
-      kind: 'tokens',
-      title: 'You spun through',
+      kind: 'tokens', title: 'You spun through',
       value: formatTokens(tokens.total) + ' tokens',
-      lines: model ? ['Top model by tokens', model.model] : [count(tokens.responses, 'response')],
+      lines: model ? ['Top model · ' + model.model, detail] : [detail],
     });
+    if (models.length >= 2) {
+      const leaders = models.slice(0, 3);
+      cards.push({
+        kind: 'models', title: 'In the mix', value: count(models.length, 'model'),
+        bars: leaders.map(m => m.total / tokens.total),
+        stats: leaders.map(m => [m.model, formatTokens(m.total)]),
+        lines: ['Top ' + leaders.length + ' by token share', 'Including cache reads and writes'],
+      });
+    }
   }
-  if (knowSessions && prompts > 0 && sessions > 0) cards.push({
-    kind: 'prompts',
-    title: '“One more thing…”',
-    value: formatNumber(prompts),
-    lines: ['prompts sent', 'About ' + formatNumber(Math.round(prompts / sessions * 10) / 10) + ' per session'],
-  });
   // Choose a persona only when the underlying behavior is present in this view.
   const share = minutes > 0 && top ? top.minutes / minutes : 0;
   const late = hours.slice(22).concat(hours.slice(0, 5)).reduce((a, b) => a + b, 0);
   const { longest } = streak;
+  const weekend = dates.reduce((sum, date) => {
+    const day = new Date(date + 'T00:00:00Z').getUTCDay();
+    return sum + (day === 0 || day === 6 ? daily.get(date)! : 0);
+  }, 0);
   let persona = 'The Improviser';
   let reason = count(prompts, 'prompt') + ' in the mix.';
   if (starts.length >= 3 && late > starts.length / 2) {
     persona = 'Night Owl';
     reason = Math.round(late / starts.length * 100) + '% of starts fell between 10pm and 5am.';
+  } else if (minutes > 0 && dates.length >= 5 && weekend > minutes / 2 && weekend <= minutes) {
+    persona = 'Weekend Warrior';
+    reason = Math.round(weekend * 100 / minutes) + '% of your time fell on weekends (UTC).';
+  } else if (take && take.marathons >= 3 && take.marathons * 3 >= starts.length) {
+    persona = 'Marathoner';
+    reason = count(take.marathons, 'session') + ' lasted at least three hours.';
   } else if (longest >= 7) {
     persona = 'The Regular';
     reason = count(longest, 'day') + ' straight. You kept the beat.';
   } else if (share >= 0.75) {
     persona = 'Deep Diver';
     reason = Math.round(share * 100) + '% of your time on one project.';
-  } else if (projects.size >= 3 && share < 0.5) {
+  } else if (projectCount >= 3 && share < 0.5) {
     persona = 'Remixer';
-    reason = count(projects.size, 'project') + ' in rotation. None took half.';
+    reason = count(projectCount, 'project') + ' in rotation. None took half.';
   } else if (share > 0) {
     persona = 'Band Leader';
     reason = 'Your lead project took ' + Math.round(share * 100) + '% of your time.';
@@ -141,7 +408,7 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     lines: [reason],
     stats: [
       ['Time logged', duration(minutes)],
-      ['Projects', formatNumber(projects.size)],
+      ['Projects', formatNumber(projectCount)],
       ['Prompts', formatNumber(prompts)],
       ...(knowSessions ? [['Sessions', formatNumber(sessions)] as [string, string]] : []),
     ],

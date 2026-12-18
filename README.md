@@ -26,6 +26,19 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
+- **Play recap** turns the filtered export into up to 18 illustrated cards.
+  Open the track counter to pick a chapter by name. Available chapters depend
+  on the export detail and filters. The fastest hour uses a rolling 60-minute
+  window. Last call looks for local session endings from 11 pm to 5 am.
+  Daily summaries use UTC.
+  Tap either side, swipe, use the arrow keys or jump to a progress segment.
+  The final persona omits project names. Choose **Tracklist** to reveal the top
+  five projects by time. **Save PNG** saves only the current side.
+- Tempo measures prompts per logged hour. The longest session uses local
+  clock times. A breakout compares the first and last thirds of the active
+  date span in UTC. Each window needs at least two active days and an hour
+  of work, and the winning project's share must rise by at least 20 percentage points.
+
 - The activity view covers your current and longest streaks, total active days,
   and the past 12 weeks.
 - Projects share one time scale and are sorted by time logged.

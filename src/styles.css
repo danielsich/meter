@@ -1667,8 +1667,12 @@ body.dragging .dropzone {
 #recap-track button:hover::before { background: white; }
 #recap canvas { touch-action: pan-y pinch-zoom; cursor: pointer; }
 #recap .recap-controls:last-child .btn { padding-inline: clamp(6px, 2.5vw, 14px); }
-#recap-progress { margin-right: auto; }
-#recap-play { margin-right: 8px; }
+.recap-chapters { position: relative; margin-right: auto; padding: 10px 0; }
+.recap-chapters::after { content: ' ▾'; color: #dbfc54; }
+.recap-chapters:focus-within { outline: 2px solid var(--brass-hi); }
+#recap-jump { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+#recap-play, #recap-flip { margin-right: 8px; }
+#recap-flip { background: #dbfc54; color: #17112c; border-radius: 24px; }
 @media (max-width: 700px) {
   .recap-visual canvas { height: min(210px, 37vw); }
   .recap-intro { width: 55%; }

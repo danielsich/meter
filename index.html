@@ -92,8 +92,12 @@
     </div>
     <dialog id="recap" aria-label="Activity recap">
       <div class="recap-controls">
-        <span id="recap-progress" aria-live="polite"></span>
+        <label class="recap-chapters">
+          <span id="recap-progress" aria-live="polite"></span>
+          <select id="recap-jump" aria-label="Jump to chapter"></select>
+        </label>
         <button type="button" class="btn" id="recap-play">Pause</button>
+        <button type="button" class="btn" id="recap-flip" hidden>Tracklist</button>
         <button type="button" class="btn" id="recap-close" aria-label="Close recap">✕</button>
       </div>
       <div id="recap-track" role="group" aria-label="Jump to a recap card"></div>
