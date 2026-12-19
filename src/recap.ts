@@ -1,22 +1,19 @@
 import type { ClockworkExport, SessionEntry } from './clockwork';
-import { formatDayLabel, formatNumber, formatTokens, shortDate } from './display.ts';
+import { lineup, newSkills, overdub, promptEvents, promptHighlights, remastered, response,
+  stage, type RecapHistory } from './recap-insights.ts';
+import { duration, formatDayLabel, formatNumber, formatTokens, shortDate } from './display.ts';
 import { computeStreaks, hourHistogram, minutesByDate, ordinal, ordinalToDateStr } from './stats.ts';
 
 export interface RecapCard {
   kind: 'time' | 'record' | 'peak' | 'streak' | 'hour' | 'tokens' | 'tempo' | 'duet'
     | 'take' | 'breakout' | 'finale' | 'tracklist' | 'weekday' | 'comeback'
-    | 'night' | 'single' | 'length' | 'models' | 'rush';
+    | 'night' | 'single' | 'length' | 'models' | 'rush' | 'tools' | 'signature' | 'credits'
+    | 'overdub' | 'response' | 'medley' | 'gold' | 'lineup' | 'stage' | 'debut' | 'remastered';
   title: string;
   bars?: number[];
   stats?: [string, string][];
   value: string;
   lines: string[];
-}
-
-function duration(minutes: number): string {
-  if (minutes > 0 && minutes < 1) return '<1m';
-  const whole = Math.floor(minutes);
-  return whole < 60 ? whole + 'm' : formatNumber(Math.floor(whole / 60)) + 'h ' + whole % 60 + 'm';
 }
 
 function count(n: number, unit: string): string {
@@ -216,11 +213,7 @@ function sessionExtras(data: ClockworkExport): RecapCard[] {
   return cards;
 }
 
-// Only use raw timestamps when they match the filtered prompt count. Session
-// duration filters can change the total without trimming the raw array.
-function promptRush(data: ClockworkExport): RecapCard | undefined {
-  if (data.projects.some(p => p.prompts?.length !== p.totals.prompts)) return;
-  const times = data.projects.flatMap(p => p.prompts ?? []).sort((a, b) => a - b);
+function promptRush(times: number[]): RecapCard | undefined {
   let left = 0, start = 0, high = 0;
   for (let right = 0; right < times.length; right++) {
     while (times[right] - times[left] >= 3600) left++;
@@ -242,9 +235,71 @@ function promptRush(data: ClockworkExport): RecapCard | undefined {
   };
 }
 
-export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCard[] {
+function toolMix(data: ClockworkExport): RecapCard | undefined {
+  const tools = data.totals.tools;
+  if (!tools?.calls) return;
+  const leaders = tools.by_tool.filter(t => t.calls > 0).sort((a, b) => b.calls - a.calls);
+  const daily = new Map<string, number>();
+  for (const project of data.projects) {
+    for (const day of project.daily ?? []) {
+      if (day.tools?.calls) daily.set(day.date, (daily.get(day.date) ?? 0) + day.tools.calls);
+    }
+  }
+  const peak = [...daily].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  const channels = leaders.slice(0, 4);
+  return {
+    kind: 'tools', title: 'Behind the mixing desk', value: count(tools.calls, 'call'),
+    stats: channels.map(t => [t.tool, formatShare(t.calls, tools.calls)]),
+    bars: channels.map(t => t.calls / tools.calls),
+    lines: [count(leaders.length, 'tool') + ' in rotation',
+      peak ? 'Peak · ' + count(peak[1], 'call') + ' on ' + shortDate(peak[0]) + ' UTC'
+        : 'Ranked by share of calls'],
+  };
+}
+
+function formatShare(part: number, total: number) {
+  const pct = Math.round(part * 100 / total);
+  if (pct === 0 && part) return '<1%';
+  if (pct === 100 && part < total) return '>99%';
+  return pct + '%';
+}
+
+function skillTracks(data: ClockworkExport): RecapCard[] {
+  const skills = data.totals.skills;
+  if (!skills?.uses) return [];
+  const top = skills.by_skill.reduce((a, b) => a.uses >= b.uses ? a : b, skills.by_skill[0]);
+  if (!top?.uses) return [];
+  const date = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+  const cards: RecapCard[] = [{
+    kind: 'signature', title: 'Your signature skill', value: top.skill,
+    stats: [['First use', date(top.first)], ['Last use', date(top.last)]],
+    lines: [count(top.uses, 'use') + ' · ' + formatShare(top.uses, skills.uses) + ' of all skill uses',
+      count(skills.by_skill.length, 'skill') + ' in your set'],
+  }];
+  const credits = [
+    ['You', 'by_user'], ['Claude', 'by_claude'], ['Codex (est.)', 'by_codex'],
+  ] as const;
+  const actors = credits.map(([name, key]) => ({
+    name, uses: skills.by_skill.reduce((n, row) => n + (row[key] ?? 0), 0),
+  })).filter(actor => actor.uses);
+  if (actors.length && actors.reduce((n, a) => n + a.uses, 0) === skills.uses) {
+    const manual = actors.find(a => a.name === 'You')?.uses ?? 0;
+    cards.push({
+      kind: 'credits', title: 'Who hit play?', value: count(skills.uses, 'use'),
+      stats: actors.map(a => [a.name, formatNumber(a.uses)]),
+      bars: actors.map(a => a.uses / skills.uses),
+      lines: [formatShare(manual, skills.uses) + ' of skill uses started with you.',
+        actors.some(a => a.name === 'Codex (est.)') ? 'Automatic Codex uses are estimates.' : 'Based on recorded skill requests.'],
+    });
+  }
+  return cards;
+}
+
+export function recapCards(data: ClockworkExport, dateFiltered = false, history?: RecapHistory): RecapCard[] {
   const { minutes, prompts, sessions, tokens } = data.totals;
-  if (!minutes && !sessions && !prompts && !tokens?.total) return [];
+  const mix = toolMix(data);
+  const skills = skillTracks(data);
+  if (!minutes && !sessions && !prompts && !tokens?.total && !mix && !skills.length) return [];
 
   // A date filter can narrow daily minutes without narrowing summary session counts.
   const knowSessions = !dateFiltered || data.projects.every(p => p.sessions !== undefined);
@@ -278,8 +333,11 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     });
   }
 
-  const rush = promptRush(data);
-  if (rush) cards.push(rush);
+  const add = (card?: RecapCard) => { if (card) cards.push(card); };
+  const events = promptEvents(data);
+  const times = events.map(e => e.time);
+  add(promptRush(times));
+  cards.push(...promptHighlights(events));
 
   const toolTime = (tool: string) => data.totals.by_provider?.[tool]?.minutes ??
     data.projects.reduce((sum, p) => sum + (p.provider === tool ? p.totals.minutes : 0), 0);
@@ -295,13 +353,17 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     });
   }
 
+  add(stage(data));
+  add(mix);
+  add(response(data));
   const daily = minutesByDate(data);
   const dates = [...daily.keys()].sort();
   const rising = breakout(data, dates);
   if (rising) cards.push(rising);
   cards.push(...calendarHighlights(data, daily, dates));
   const take = sessionHighlight(data);
-  if (take) cards.push(take.card);
+  add(take?.card);
+  add(overdub(data));
   const streak = computeStreaks(new Set(daily.keys()));
   const peak = [...daily].sort((a, b) => b[1] - a[1])[0];
   if (dates.length > 1 && peak && peak[1] > 0) {
@@ -369,6 +431,13 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
       });
     }
   }
+  add(lineup(data));
+  cards.push(...skills);
+  if (!dateFiltered || history) {
+    const source = history?.source ?? data;
+    add(newSkills(data, source));
+    add(remastered(source, history?.period));
+  }
   // Choose a persona only when the underlying behavior is present in this view.
   const share = minutes > 0 && top ? top.minutes / minutes : 0;
   const late = hours.slice(22).concat(hours.slice(0, 5)).reduce((a, b) => a + b, 0);
@@ -401,8 +470,16 @@ export function recapCards(data: ClockworkExport, dateFiltered = false): RecapCa
     persona = 'Band Leader';
     reason = 'Your lead project took ' + Math.round(share * 100) + '% of your time.';
   }
+  // The cover retains only relative intensity. Never put project metadata on side A.
+  const pattern = Array<number>(7 * 24).fill(0);
+  for (const seconds of events.length ? times : starts) {
+    const date = new Date(seconds * 1000);
+    pattern[((date.getDay() + 6) % 7) * 24 + date.getHours()]++;
+  }
+  const max = Math.max(...pattern);
   cards.push({
     kind: 'finale',
+    bars: max ? pattern.map(n => Math.sqrt(n / max)) : undefined,
     title: 'Your coding persona',
     value: persona,
     lines: [reason],

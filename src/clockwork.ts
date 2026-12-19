@@ -32,6 +32,28 @@
 
 export type ClockworkProvider = 'claude' | 'codex' | 'both' | string;
 
+/** Optional clockwork 0.5 blocks. Skill timestamps are UTC epoch seconds. */
+export interface ToolCount {
+  tool: string;
+  calls: number;
+  errors: number | null;
+}
+
+export interface SkillCount {
+  skill: string;
+  uses: number;
+  by_user: number;
+  by_claude?: number;
+  by_codex?: number;
+  first: number;
+  last: number;
+}
+
+export interface AssistantUsage {
+  tools?: { calls: number; errors: number | null; by_tool: ToolCount[] };
+  skills?: { uses: number; by_skill: SkillCount[] };
+}
+
 export interface ModelUsage {
   model: string;
   responses: number;
@@ -72,7 +94,7 @@ export interface ClockworkProjectTotals {
 }
 
 /** One calendar day of activity (date is YYYY-MM-DD in `daily_tz`, i.e. UTC). */
-export interface DailyEntry {
+export interface DailyEntry extends AssistantUsage {
   date: string;
   minutes: number;
   prompts: number;
@@ -92,7 +114,7 @@ export interface SessionEntry {
   human_prompts?: number;
 }
 
-export interface ClockworkProject {
+export interface ClockworkProject extends AssistantUsage {
   id: string;
   /**
    * The single tool this entry's activity belongs to (clockwork/v2). Absent on
@@ -119,7 +141,7 @@ export interface ClockworkProject {
   human_prompts?: number[];
 }
 
-export interface ProviderTotals {
+export interface ProviderTotals extends AssistantUsage {
   projects: number;
   minutes: number;
   prompts: number;
@@ -130,7 +152,7 @@ export interface ProviderTotals {
   tokens?: TokenUsage;
 }
 
-export interface ClockworkGrandTotals {
+export interface ClockworkGrandTotals extends AssistantUsage {
   projects: number;
   minutes: number;
   prompts: number;
@@ -152,6 +174,8 @@ export interface ClockworkExport {
   providers?: string[];
   /** clockwork/v3: true only when the export was generated with `--tokens`. */
   tokens?: boolean;
+  tools?: boolean;
+  skills?: boolean;
   /** Timezone the `daily[].date` strings are bucketed in; "UTC" in v1. */
   daily_tz?: string;
   /** Export detail level: "raw" | "sessions" | "daily". */

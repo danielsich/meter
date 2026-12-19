@@ -2,7 +2,8 @@ import {
   heatmapHTML,
   mountDailyChart,
 } from './charts';
-import type { ClockworkExport, ClockworkProject } from './clockwork';
+import type { ProjectChart } from './project-rows';
+import type { ClockworkProject } from './clockwork';
 import {
   buildScale,
   formatDate,
@@ -11,7 +12,8 @@ import {
   formatTick,
   formatTokens,
 } from './display';
-import { projectRange, sumTokenUsage } from './stats';
+import { usageHTML } from './usage-view';
+import { projectRange } from './stats';
 import { escapeHtml } from './validate';
 
 /**
@@ -34,10 +36,7 @@ const LINK_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 /** Body of a project's expanded drill-down panel. */
 function drillContent(
   project: ClockworkProject,
-  projectCompare?: ClockworkProject | null,
-  providerA?: string,
-  providerB?: string,
-  showTokens = true,
+  showTokens: boolean,
 ): string {
   const range = projectRange(project);
   const stat = (label: string, value: string) =>
@@ -49,9 +48,7 @@ function drillContent(
     project.totals.minutes > 0
       ? ((project.totals.prompts / project.totals.minutes) * 60).toFixed(1)
       : 'not available';
-  const tokenUsage = showTokens
-    ? sumTokenUsage([project.tokens, projectCompare?.tokens])
-    : undefined;
+  const tokenUsage = showTokens ? project.tokens : undefined;
   const cacheBase = tokenUsage ? tokenUsage.input + tokenUsage.cache_read : 0;
   const tokenStats = tokenUsage
     ? `${stat('Tokens per response', tokenUsage.responses > 0
@@ -62,17 +59,6 @@ function drillContent(
   const dates = [...new Set([range.first, range.last]
     .filter((date): date is number => date !== undefined)
     .map(date => formatDate(date)))].join(' – ');
-
-  const splitStat = projectCompare
-    ? `<div class="ds ds-split">
-        <span class="ds-v">
-          <span class="cmp-a">${formatMinutes(project.totals.minutes)}</span>
-          <span class="cmp-sep"> · </span>
-          <span class="cmp-b">${formatMinutes(projectCompare.totals.minutes)}</span>
-        </span>
-        <span class="ds-l">${escapeHtml(providerA ?? 'primary')} · ${escapeHtml(providerB ?? 'compare')}</span>
-      </div>`
-    : '';
 
   const stats = `
     <div class="drill-stats">
@@ -94,142 +80,27 @@ function drillContent(
 
   const heat =
     project.prompts && project.prompts.length
-      ? `<div class="heat-wrap"><h4>Prompts by hour</h4>${heatmapHTML(project.prompts)}</div>`
+      ? `<div class="heat-wrap"><h4>Prompts by hour · Local time</h4>${heatmapHTML(project.prompts)}</div>`
       : `<p class="hint">Export with <code>--detail raw</code> to see hourly activity.</p>`;
 
   return `
     <div class="drill-header"><span>${dates}</span>${copyButton}</div>
-    ${splitStat}
     ${stats}
+    ${usageHTML(project)}
     ${days}
     ${heat}`;
 
 }
 
-interface SplitRow {
-  id: string;
-  name: string;
-  minutesA: number;
-  minutesB: number;
-  promptsA: number;
-  promptsB: number;
-  projectA: ClockworkProject | null;
-  projectB: ClockworkProject | null;
-}
-
-/** Merge two exports into per-project rows carrying both sides. */
-function buildSplitRows(
-  primary: ClockworkExport,
-  compare: ClockworkExport,
-  keyOf: (project: ClockworkProject) => string = (project) => project.id,
-): SplitRow[] {
-  const map = new Map<string, SplitRow>();
-  for (const project of primary.projects) {
-    map.set(keyOf(project), {
-      id: project.id,
-      name: project.name,
-      minutesA: project.totals.minutes,
-      minutesB: 0,
-      promptsA: project.totals.prompts,
-      promptsB: 0,
-      projectA: project,
-      projectB: null,
-    });
-  }
-  for (const project of compare.projects) {
-    const existing = map.get(keyOf(project));
-    if (existing) {
-      existing.minutesB = project.totals.minutes;
-      existing.promptsB = project.totals.prompts;
-      existing.projectB = project;
-    } else {
-      map.set(keyOf(project), {
-        id: project.id,
-        name: project.name,
-        minutesA: 0,
-        minutesB: project.totals.minutes,
-        promptsA: 0,
-        promptsB: project.totals.prompts,
-        projectA: null,
-        projectB: project,
-      });
-    }
-  }
-  return [...map.values()]
-    .filter((row) => row.minutesA + row.minutesB > 0)
-    .sort((a, b) => (b.minutesA + b.minutesB) - (a.minutesA + a.minutesB));
-}
-
 const CHEVRON = `<svg class="chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-export function renderProjects(
-  meter: HTMLElement | null,
-  data: ClockworkExport,
-  compare: ClockworkExport | null,
-  mergeByPath: boolean,
-): void {
+export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): void {
   if (!meter) return;
-
-  const isSplit = !!compare;
-  const keyOf = mergeByPath
-    ? (project: ClockworkProject) => project.path ?? project.name
-    : (project: ClockworkProject) => project.id;
-
-  type Row = {
-    id: string;
-    name: string;
-    totalMinutes: number;
-    totalPrompts: number;
-    totalTokens?: number;
-    minutesA: number;
-    minutesB: number;
-    project: ClockworkProject;
-    projectB: ClockworkProject | null;
-  };
-
-  let rows: Row[];
-  if (isSplit) {
-    const merged = buildSplitRows(data, compare, keyOf);
-    if (!merged.length) {
-      meter.innerHTML = `<div class="notice"><span class="notice-mark">idle</span><p class="notice-head">No overlapping projects found.</p></div>`;
-      return;
-    }
-    rows = merged.map((row) => ({
-      id: row.id,
-      name: row.name,
-      totalMinutes: row.minutesA + row.minutesB,
-      totalPrompts: row.promptsA + row.promptsB,
-      totalTokens:
-        row.projectA?.tokens || row.projectB?.tokens
-          ? (row.projectA?.tokens?.total ?? 0) + (row.projectB?.tokens?.total ?? 0)
-          : undefined,
-      minutesA: row.minutesA,
-      minutesB: row.minutesB,
-      project: (row.projectA ?? row.projectB)!,
-      projectB: row.projectB,
-    }));
-  } else {
-    if (!data.projects.length) {
-      meter.innerHTML = `
-        <div class="notice">
-          <span class="notice-mark">idle</span>
-          <p class="notice-head">No projects on the meter yet.</p>
-          <p class="notice-detail">Run <code>clockwork both export &gt; clockwork-data.json</code>, then choose <strong>Open export</strong> to view it here.</p>
-        </div>`;
-      return;
-    }
-    const sorted = [...data.projects].sort((a, b) => b.totals.minutes - a.totals.minutes);
-    rows = sorted.map((project) => ({
-      id: project.id,
-      name: project.name,
-      totalMinutes: project.totals.minutes,
-      totalPrompts: project.totals.prompts,
-      totalTokens: project.tokens?.total,
-      minutesA: project.totals.minutes,
-      minutesB: 0,
-      project,
-      projectB: null,
-    }));
+  const { rows, showTokens, providerB } = chart;
+  const isSplit = providerB !== undefined;
+  if (!rows.length) {
+    meter.innerHTML = '<div class="notice"><p class="notice-head">No projects in this view.</p><p class="notice-detail">Try a longer date range or choose All under Sessions.</p></div>';
+    return;
   }
 
   const { axisMax, ticks } = buildScale(rows[0].totalMinutes);
@@ -243,15 +114,8 @@ export function renderProjects(
     .map((tick) => `<span class="grid" style="left:${leftPct(tick)}%"></span>`)
     .join('');
 
-  const providerA = data.provider;
-  const providerB = compare?.provider ?? '';
-  const showTokens = isSplit
-    ? data.totals.tokens !== undefined && compare?.totals.tokens !== undefined
-    : rows.some((row) => row.totalTokens !== undefined);
-
   const rowsHTML = rows
     .map((row, index) => {
-      const rank = String(index + 1).padStart(2, '0');
       const totalPct = pctOf(row.totalMinutes);
 
       const barHTML = isSplit
@@ -274,19 +138,12 @@ export function renderProjects(
           </span>`
         : `<span class="pname" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</span>`;
 
-      const drillHTML = drillContent(
-        row.project,
-        isSplit ? row.projectB : null,
-        providerA,
-        providerB,
-        showTokens,
-      );
+      const drillHTML = drillContent(row.project, showTokens);
 
       return `
       <li class="row-item" data-project-id="${escapeHtml(row.id)}" style="--w:${totalPct}%;--i:${index}">
         <button class="row" type="button" aria-expanded="false" aria-controls="drill-${index}">
           ${barHTML}
-          <span class="rank">${rank}</span>
           ${nameHTML}
           <span class="reading">${formatMinutes(row.totalMinutes)}</span>
           <span class="pcount">${formatNumber(row.totalPrompts)}<span class="unit">prompts</span></span>

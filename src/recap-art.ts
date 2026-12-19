@@ -1,3 +1,4 @@
+import { drawLabel } from './cassette-art.ts';
 import type { RecapCard } from './recap';
 
 type Pen = CanvasRenderingContext2D;
@@ -23,6 +24,17 @@ const themes = {
   length: ['#faadc9', ink, violet],
   rush: ['#132d31', paper, lime],
   models: [blue, ink, violet],
+  tools: ['#111529', paper, lime],
+  signature: [violet, paper, orange],
+  credits: ['#332577', paper, blue],
+  gold: ['#481e42', paper, '#ffdc6b'],
+  medley: [ink, paper, lime],
+  stage: ['#102e38', paper, blue],
+  response: [violet, paper, lime],
+  overdub: ['#241661', paper, pink],
+  lineup: [ink, paper, lime],
+  debut: ['#113d40', paper, lime],
+  remastered: ['#17205a', paper, blue],
   finale: ['#bcabff', ink, violet],
 };
 
@@ -73,6 +85,15 @@ function illustration(c: Pen, card: RecapCard, phase: number, accent: string) {
   const pulse = Math.sin(phase);
   c.save();
   c.translate(270, 218);
+  function typeLine(text: string, x: number, y: number, width: number, color: string,
+    align: CanvasTextAlign = 'left') {
+    c.fillStyle = color;
+    c.font = '700 23px "Space Grotesk"';
+    c.textAlign = align;
+    let value = text.slice(0, 80);
+    while (value.length > 1 && c.measureText(value).width > width * 1.36) value = value.slice(0, -1);
+    c.fillText(value + (value.length < text.length ? '…' : ''), x, y, width);
+  }
   switch (card.kind) {
     case 'time':
     case 'tokens':
@@ -324,6 +345,107 @@ function illustration(c: Pen, card: RecapCard, phase: number, accent: string) {
         if (v === 1) spark(c, x, y - 36, 12 + pulse * 4);
       });
       break;
+    case 'tools': {
+      // The faders mark call share. Only the signal lights pulse.
+      const colors = [lime, blue, pink, '#ffb765'];
+      c.fillStyle = '#303155';
+      c.beginPath();
+      c.roundRect(-242, -153, 484, 306, 20);
+      c.fill();
+      c.textAlign = 'center';
+      card.stats?.forEach(([name, share], i) => {
+        const x = (i - (bars.length - 1) / 2) * 116;
+        const level = Math.min(1, bars[i]);
+        c.fillStyle = paper;
+        c.font = '700 17px "Space Grotesk"';
+        c.fillText(name.length > 14 ? name.slice(0, 12) + '…' : name, x, -115, 106);
+        c.fillStyle = ink;
+        c.fillRect(x - 15, -90, 8, 180);
+        for (let j = 0; j < 19; j++) {
+          const y = 90 - j * 10;
+          c.fillStyle = '#9697b2';
+          c.fillRect(x - 39, y, j % 3 ? 9 : 15, 2);
+          c.fillStyle = j <= level * 18 + Math.sin(phase * 3 + i) ? colors[i] : ink;
+          c.fillRect(x + 19, y, 15, 6);
+        }
+        const y = 90 - level * 180;
+        c.fillStyle = colors[i];
+        c.fillRect(x - 32, y - 11, 42, 22);
+        c.fillStyle = ink;
+        c.fillRect(x - 32, y - 2, 42, 4);
+        c.fillStyle = colors[i];
+        c.font = '700 21px "JetBrains Mono"';
+        c.fillText(share, x, 134, 98);
+      });
+      break;
+    }
+    case 'signature': {
+      // A torn concert ticket stamped with the skill's first and last dates.
+      c.rotate(-.11 + pulse * .045);
+      c.fillStyle = ink;
+      c.fillRect(-216, -100, 454, 235);
+      c.fillStyle = paper;
+      c.fillRect(-227, -112, 454, 224);
+      for (const x of [-227, 227]) for (let i = -4; i <= 4; i++) disc(c, x, i * 25, 7, violet);
+      c.fillStyle = ink;
+      c.textAlign = 'left';
+      c.font = '700 33px "Space Grotesk"';
+      c.fillText('SKILL PASS', -197, -60);
+      c.font = '600 14px "JetBrains Mono"';
+      c.fillText('UTC', 46, -62);
+      c.fillRect(-197, -44, 272, 3);
+      card.stats?.forEach(([name, date], i) => {
+        c.font = '600 15px "JetBrains Mono"';
+        c.fillText(name, -197, 8 + i * 49);
+        c.font = '700 23px "JetBrains Mono"';
+        c.fillText(date, -75, 9 + i * 49);
+      });
+      for (let y = -112; y < 112; y += 14) c.fillRect(97, y, 2, 8);
+      c.fillStyle = orange;
+      spark(c, 159, -36, 45, 12);
+      c.fillStyle = ink;
+      spark(c, 159, -36, 25);
+      for (let j = 0; j < 20; j++) c.fillRect(120 + j * 4, 33, j % 3 ? 3 : 1, 49);
+      break;
+    }
+    case 'credits': {
+      // The outer groove divides the record by initiator. The label spins independently.
+      const colors = [lime, pink, blue];
+      disc(c, -91, 0, 150, ink);
+      for (let r = 65; r < 130; r += 7) {
+        c.beginPath();
+        c.arc(-91, 0, r, 0, tau);
+        c.strokeStyle = '#3a3554';
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      let angle = -tau / 4;
+      c.textAlign = 'left';
+      card.stats?.forEach(([name, value], i) => {
+        const end = angle + bars[i] * tau;
+        c.strokeStyle = colors[i];
+        c.lineWidth = 15;
+        c.beginPath();
+        c.arc(-91, 0, 136, angle, end);
+        c.stroke();
+        angle = end;
+        const y = (i - (bars.length - 1) / 2) * 90;
+        disc(c, 82, y - 19, 6, colors[i]);
+        c.fillStyle = paper;
+        c.font = '600 18px "Space Grotesk"';
+        c.fillText(name, 99, y - 12, 144);
+        c.fillStyle = colors[i];
+        c.font = '700 34px "JetBrains Mono"';
+        c.fillText(value, 98, y + 28, 140);
+      });
+      c.translate(-91, 0);
+      c.rotate(phase * 1.4);
+      disc(c, 0, 0, 58, paper);
+      c.fillStyle = violet;
+      spark(c, 0, 0, 51, 6);
+      disc(c, 0, 0, 9, ink);
+      break;
+    }
     case 'models':
       c.textAlign = 'left';
       card.stats?.forEach(([name, total], i) => {
@@ -338,24 +460,151 @@ function illustration(c: Pen, card: RecapCard, phase: number, accent: string) {
         c.fillRect(-222, y + 3, 444 * bars[i], 28);
       });
       break;
-    case 'finale':
-      c.translate(0, -32);
-      c.rotate(-.13 + pulse * .1);
-      c.fillStyle = ink;
-      spark(c, 0, 8, 142, 14);
-      c.fillStyle = lime;
-      spark(c, 0, 0, 142, 14);
-      for (const x of [-36, 36]) {
-        disc(c, x, -20, 35, ink);
-        disc(c, x, -20, 31, paper);
-        disc(c, x + pulse * 11, -18, 19, ink);
-        disc(c, x + pulse * 11 + 6, -25, 5, paper);
-      }
+    case 'gold': {
+      c.rotate(phase * .56);
+      const foil = c.createLinearGradient(-115, -80, 115, 80);
+      ['#b26212', '#ffd14f', '#fff8c0', '#eea529', '#ffed91', '#d08017'].forEach((color, i) =>
+        foil.addColorStop(i / 5, color));
+      c.fillStyle = foil;
       c.beginPath();
-      c.arc(0, 19, 51, .28, Math.PI - .28);
-      c.strokeStyle = ink;
-      c.lineWidth = 9;
-      c.stroke();
+      c.arc(0, 0, 147, 0, tau);
+      c.fill();
+      c.strokeStyle = '#71281466';
+      for (let r = 62; r < 147; r += 5) {
+        c.beginPath();
+        c.arc(0, 0, r, 0, tau);
+        c.stroke();
+      }
+      disc(c, 0, 0, 56, ink);
+      c.fillStyle = accent;
+      spark(c, 0, 0, 44, 8);
+      disc(c, 0, 0, 10, ink);
+      c.fillStyle = paper;
+      spark(c, 90, -110, 30 + pulse * 10);
+      spark(c, -125, 19, 17 - pulse * 8);
+      break;
+    }
+    case 'medley': {
+      const colors = [lime, pink, blue, orange, '#b8afff'];
+      c.save();
+      c.translate(0, -103);
+      c.rotate(-.08);
+      c.transform(1, 0, -.34, 1, 0, 0);
+      const width = 560 / bars.length;
+      bars.forEach((id, i) => {
+        c.fillStyle = colors[id % colors.length];
+        c.fillRect(-280 + width * i, -38, width * .98, 76);
+      });
+      c.fillStyle = ink;
+      for (let i = -300; i < 300; i += 21) {
+        for (const y of [-31, 24]) c.fillRect(i + phase * 14 % 21, y, 11, 7);
+      }
+      c.restore();
+      card.stats?.forEach(([name, time], i, rows) => {
+        const y = 55 + (i - (rows.length - 1) / 2) * 41;
+        disc(c, -201, y - 8, 10, colors[i]);
+        typeLine(name, -178, y, 280, paper);
+        typeLine(time, 214, y, 95, colors[i], 'right');
+      });
+      break;
+    }
+    case 'stage':
+      card.stats?.forEach(([name, share], i) => {
+        const y = i * 147 - 92;
+        typeLine(name, -220, y, 236, paper);
+        typeLine(share, 220, y, 188, i ? blue : orange, 'right');
+        for (let j = 0; j < 50; j++) {
+          const h = 26 + 24 * Math.abs(Math.sin(j * .17 + phase + i));
+          c.fillStyle = j < 50 * bars[i] ? orange : blue;
+          c.fillRect(-220 + j * 8.85, y + 46 - h / 2, 6, h);
+        }
+      });
+      break;
+    case 'response': {
+      c.rotate(-.18);
+      const count = Math.min(20, Math.max(1, Math.round(bars[0])));
+      for (let i = 0; i < count; i++) {
+        const t = (i + 1) / count;
+        c.strokeStyle = [lime, blue, pink][i % 3];
+        c.lineWidth = Math.min(34, 214 / count);
+        c.beginPath();
+        c.arc(-160, 0, 80 + 267 * t + 6 * pulse, -.45, .45);
+        c.stroke();
+      }
+      disc(c, -160, 0, 43 + pulse * 7, paper);
+      disc(c, -160, 0, 14, ink);
+      break;
+    }
+    case 'overdub':
+      for (let i = 0; i < 2; i++) {
+        c.strokeStyle = i ? pink : blue;
+        c.lineWidth = 6;
+        for (let j = -5; j <= 5; j++) {
+          c.beginPath();
+          for (let x = -275; x <= 275; x += 2) {
+            const wave = Math.sin(x / 88 + phase + i * Math.PI);
+            c.lineTo(x, 90 * wave + j * 9 * (1 - bars[0] * .6 * wave));
+          }
+          c.stroke();
+        }
+      }
+      break;
+    case 'lineup':
+      for (let i = 0; i < 2; i++) {
+        const color = i ? lime : pink;
+        const y1 = 81 - 162 * bars[i * 2], y2 = 81 - 162 * bars[i * 2 + 1];
+        c.lineWidth = 10;
+        c.strokeStyle = color;
+        c.beginPath();
+        c.moveTo(-202, y1);
+        c.bezierCurveTo(0, y1, 0, y2, 202, y2);
+        c.stroke();
+        for (const [x, y] of [[-202, y1], [202, y2]]) {
+          disc(c, x, y, 13 + pulse * 2, color);
+          disc(c, x, y, 6, ink);
+        }
+        const [name, total] = card.stats![i];
+        const y = i ? 143 : -121;
+        typeLine(name, -216, y, 286, color);
+        typeLine(total, 216, y, 127, color, 'right');
+      }
+      break;
+    case 'debut':
+      card.stats?.forEach(([name, date], i, rows) => {
+        c.save();
+        c.translate(0, (i - (rows.length - 1) / 2) * 68);
+        c.rotate((i % 2 ? 1 : -1) * (.04 + .015 * pulse));
+        c.fillStyle = [lime, pink, blue, paper][i];
+        c.fillRect(-220, -32, 440, 64);
+        c.fillStyle = ink;
+        spark(c, -185, 0, 20, 10);
+        typeLine(name, -150, 8, 238, ink);
+        typeLine(date, 202, 8, 100, ink, 'right');
+        c.restore();
+      });
+      break;
+    case 'remastered':
+      card.stats?.forEach(([time, prompts], i) => {
+        const y = i * 164 - 108, color = i ? lime : blue;
+        typeLine((i ? 'Now   ' : 'Then  ') + time, -220, y, 230, color);
+        typeLine(prompts, 220, y, 200, paper, 'right');
+        bars.slice(i * 30, (i + 1) * 30).forEach((level, j) => {
+          const height = 4 + 86 * level;
+          c.fillStyle = color;
+          c.fillRect(-220 + j * 14.8, y + 64 - height / 2, 10, height);
+        });
+      });
+      break;
+    case 'finale':
+      c.translate(0, -30);
+      c.rotate(-.095);
+      c.scale(.31, .31);
+      c.translate(-600, -375);
+      c.fillStyle = ink;
+      c.beginPath();
+      c.roundRect(-5, 0, 1210, 779, 43);
+      c.fill();
+      drawLabel(c, card.stats![0][1], bars.length ? 'YOUR MIX' : 'SIDE A', card.bars);
       break;
   }
   c.restore();
@@ -389,7 +638,8 @@ export function paint(c: Pen, card: RecapCard, scope: string, phase: number) {
     c.fillText(value, x, y, width);
   }
   label('meter', 25, 36, 28, 120, 'left');
-  label('ACTIVITY RECAP', 515, 34, 15, 290, 'right', true);
+  const customCover = card.kind === 'finale' && card.bars;
+  label(customCover ? 'MON–SUN  ×  LOCAL HOURS' : 'ACTIVITY RECAP', 515, 34, 15, 290, 'right', true);
   if (card.kind === 'tracklist') {
     // A cassette label with a ranked B-side. Keep a fixed duration column
     // even for very long project names.

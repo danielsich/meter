@@ -2,6 +2,7 @@
  * Pure computation for the dashboard: streaks, calendar intensities, and
  * hour-of-day histograms. No DOM here — everything is testable in isolation.
  */
+import { sumUsage } from './usage.ts';
 import type {
   ClockworkExport,
   ClockworkGrandTotals,
@@ -105,42 +106,47 @@ export function minuteLevel(minutes: number): number {
   return 4;
 }
 
-export interface DayCell {
-  ord: number;
-  dateStr: string;
-  minutes: number;
-  level: number;
-  inFuture: boolean;
+export const activityRanges = {
+  '7d': 'Last 7 days',
+  '4w': 'Last 4 weeks',
+  '30d': 'Last 30 days',
+  '12w': 'Last 12 weeks',
+  '90d': 'Last 90 days',
+  '26w': 'Last 26 weeks',
+  '52w': 'Last 52 weeks',
+  all: 'All time',
+} as const;
+export type ActivityRange = keyof typeof activityRanges;
+
+/** Rolling UTC dates, inclusive of today, even when the week is incomplete. */
+export function activityFilter(range: ActivityRange, today = todayOrdinalUTC()): DateFilter | null {
+  if (range === 'all') return null;
+  const days = parseInt(range, 10) * (range.endsWith('w') ? 7 : 1);
+  return { startDate: ordinalToDateStr(today - days + 1), endDate: ordinalToDateStr(today) };
 }
 
-/** A GitHub-style calendar: `weeks` columns of 7 days ending on today (UTC). */
-export function contributionGrid(
-  data: ClockworkExport,
-  weeks = 12,
-): { columns: DayCell[][]; hasData: boolean } {
+/** For All time use the actual first and last dates, including archived exports. */
+export function contributionGrid(data: ClockworkExport, period: DateFilter | null) {
   const byDate = minutesByDate(data);
-  const today = todayOrdinalUTC();
-  const todayDow = new Date(today * MS_PER_DAY).getUTCDay();
-  const startOrd = today - todayDow - 7 * (weeks - 1);
-
-  const columns: DayCell[][] = [];
-  for (let c = 0; c < weeks; c++) {
-    const column: DayCell[] = [];
-    for (let r = 0; r < 7; r++) {
-      const ord = startOrd + c * 7 + r;
-      const dateStr = ordinalToDateStr(ord);
-      const minutes = byDate.get(dateStr) ?? 0;
-      column.push({
-        ord,
-        dateStr,
-        minutes,
-        level: minuteLevel(minutes),
-        inFuture: ord > today,
-      });
+  let start = period ? ordinal(period.startDate) : Infinity;
+  let end = period ? ordinal(period.endDate) : -Infinity;
+  if (!period) {
+    for (const date of byDate.keys()) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const day = ordinal(date);
+      start = Math.min(start, day);
+      end = Math.max(end, day);
     }
-    columns.push(column);
   }
-  return { columns, hasData: byDate.size > 0 };
+  if (end < start) return [];
+  // Avoid allocating millions of blank cells for a sparse or malformed export.
+  const dates = end - start > 36525
+    ? [...byDate.keys()].filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort()
+    : Array.from({ length: end - start + 1 }, (_, i) => ordinalToDateStr(start + i));
+  return dates.map(dateStr => {
+    const minutes = byDate.get(dateStr) ?? 0;
+    return { dateStr, minutes, level: minuteLevel(minutes) };
+  });
 }
 
 /** Count prompts per local hour (0–23). */
@@ -294,6 +300,7 @@ function providerTotals(projects: ClockworkProject[], includeTokens: boolean): P
     prompts: projects.reduce((sum, p) => sum + p.totals.prompts, 0),
     sessions: projects.reduce((sum, p) => sum + p.totals.sessions, 0),
     ...(tokens ? { tokens } : {}),
+    ...sumUsage(projects),
   };
 }
 
@@ -359,12 +366,7 @@ export interface DateFilter {
 export type RangePreset = '7d' | '30d' | '90d';
 
 export function presetToFilter(preset: RangePreset): DateFilter {
-  const today = todayOrdinalUTC();
-  const days = preset === '7d' ? 7 : preset === '30d' ? 30 : 90;
-  return {
-    startDate: ordinalToDateStr(today - days + 1),
-    endDate: ordinalToDateStr(today),
-  };
+  return activityFilter(preset)!;
 }
 
 /** Bound the number of bars, never the history represented by them. */
@@ -414,9 +416,9 @@ export function hasTokenData(data: ClockworkExport): boolean {
   return data.tokens === true && data.totals.tokens !== undefined;
 }
 
-function withoutProjectTokens(project: ClockworkProject): ClockworkProject {
-  const { tokens: _tokens, ...rest } = project;
-  const daily = project.daily?.map(({ tokens: _dayTokens, ...day }) => day);
+function withoutSessionlessUsage(project: ClockworkProject): ClockworkProject {
+  const { tokens: _tokens, tools: _tools, skills: _skills, ...rest } = project;
+  const daily = project.daily?.map(({ tokens: _dayTokens, tools: _tools, skills: _skills, ...day }) => day);
   return { ...rest, ...(daily ? { daily } : {}) };
 }
 
@@ -435,8 +437,15 @@ export function filterByMinSession(
   const projects = data.projects.flatMap<ClockworkProject>((p) => {
     if (!p.sessions || p.sessions.length === 0) return [p];
 
-    const sessions = p.sessions.filter((s) => s.minutes >= minMinutes);
+    const sessions = p.sessions.filter((s) => s.minutes >= minMinutes).sort((a, b) => a.start - b.start);
     if (!sessions.length) return [];
+
+    // Keep the hourly chart and recap on the same sessions as the readout.
+    let index = 0;
+    const prompts = p.prompts?.slice().sort((a, b) => a - b).filter(ts => {
+      while (index < sessions.length && ts > sessions[index].end) index++;
+      return index < sessions.length && ts >= sessions[index].start;
+    });
 
     // Rebuild daily from surviving sessions
     const dailyMap = new Map<string, { minutes: number; prompts: number }>();
@@ -458,9 +467,12 @@ export function filterByMinSession(
       {
         ...p,
         sessions,
+        prompts,
         daily: p.daily ? daily : p.daily,
         totals: {
           ...p.totals,
+          first: sessions[0].start,
+          last: sessions[sessions.length - 1].end,
           minutes: filteredMinutes,
           prompts: filteredPrompts,
           sessions: sessions.length,
@@ -468,7 +480,7 @@ export function filterByMinSession(
         },
       },
     ];
-  }).map(withoutProjectTokens);
+  }).map(withoutSessionlessUsage);
 
   return {
     ...data,
@@ -496,7 +508,9 @@ export function filterExport(
 
     const daily = p.daily.filter((d) => inRange(ordinal(d.date)));
     const filteredMinutes = daily.reduce((s, d) => s + d.minutes, 0);
-    if (filteredMinutes === 0) return [];
+    // A call or skill can land after midnight, beyond the last prompt.
+    const { tools, skills } = sumUsage(daily);
+    if (!filteredMinutes && !tools?.calls && !skills?.uses) return [];
 
     const sessions = p.sessions?.filter((s) =>
       inRange(Math.floor(s.start / 86400)),
@@ -513,6 +527,8 @@ export function filterExport(
         sessions,
         prompts,
         tokens,
+        tools,
+        skills,
         totals: {
           ...p.totals,
           minutes: filteredMinutes,

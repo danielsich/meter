@@ -3,8 +3,8 @@
   <path d="M 25.53 10.5 A 11 11 0 1 1 6.47 10.5"
         fill="none" stroke="#252a35" stroke-width="3" stroke-linecap="round"/>
   <path d="M 25.53 10.5 A 11 11 0 0 1 7.21 22.62"
-        fill="none" stroke="#f0c46a" stroke-width="3" stroke-linecap="round"/>
+        fill="none" stroke="#83a2ff" stroke-width="3" stroke-linecap="round"/>
   <line x1="16" y1="16" x2="10.01" y2="20.51"
         stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
-  <circle cx="16" cy="16" r="2" fill="#f0c46a"/>
+  <circle cx="16" cy="16" r="2" fill="#83a2ff"/>
 </svg>

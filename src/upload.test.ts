@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { ClockworkExport } from './clockwork.ts';
-import { shouldCompareUpload } from './upload.ts';
+import { isSample, shouldCompareUpload } from './upload.ts';
 
 function data(provider: string): ClockworkExport {
   return {
@@ -29,4 +29,13 @@ test('comparison rejects missing, same-provider, and combined data', () => {
   assert.equal(shouldCompareUpload(data('codex'), 'upload', data('codex')), false);
   assert.equal(shouldCompareUpload(data('both'), 'upload', data('codex')), false);
   assert.equal(shouldCompareUpload(data('codex'), 'upload', data('both')), false);
+});
+
+test('reopened sample files stay in preview mode and never enter a comparison', () => {
+  const sample = data('sample');
+  assert.equal(isSample(sample), true);
+  assert.equal(isSample({ ...data('both'), providers: ['sample'] }), true);
+  assert.equal(isSample(data('codex')), false);
+  assert.equal(shouldCompareUpload(sample, 'upload', data('codex')), false);
+  assert.equal(shouldCompareUpload(data('claude'), 'upload', sample), false);
 });

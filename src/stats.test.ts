@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  activityFilter,
+  contributionGrid,
+  ordinal,
   filterByMinSession,
   filterByProvider,
   filterExport,
@@ -304,4 +307,29 @@ test('long histories preserve both endpoints and total minutes in bounded groups
   assert.equal(bars[0].first, '2020-01-01');
   assert.equal(bars[bars.length - 1].last, '2026-03-16');
   assert.equal(bars.reduce((sum, bar) => sum + bar.minutes, 0), 90);
+});
+
+test('Activity ranges cover exact rolling UTC days, including partial weeks and leap days', () => {
+  const end = ordinal('2024-03-05');
+  const lengths = { '7d': 7, '4w': 28, '30d': 30, '12w': 84, '90d': 90, '26w': 182, '52w': 364 } as const;
+  for (const range of Object.keys(lengths) as (keyof typeof lengths)[]) {
+    const period = activityFilter(range, end)!;
+    const days = contributionGrid(combined, period);
+    assert.equal(days.length, lengths[range]);
+    assert.equal(days[0].dateStr, period.startDate);
+    assert.equal(days.at(-1)?.dateStr, '2024-03-05');
+    assert.equal(days.at(-6)?.dateStr, '2024-02-29');
+  }
+});
+
+test('All time calendar uses the full export span and combines assistants by UTC day', () => {
+  const daily = [
+    { date: '2021-12-31', minutes: 25, prompts: 2 },
+    { date: '2022-01-02', minutes: 50, prompts: 3 },
+  ];
+  const data = { ...combined, projects: combined.projects.slice(0, 2).map(p => ({ ...p, daily })) };
+  const filter = activityFilter('all');
+  assert.equal(filter, null);
+  assert.deepEqual(contributionGrid(data, filter).map(day => day.minutes), [50, 0, 100]);
+  assert.deepEqual(contributionGrid(combined, filter), []);
 });

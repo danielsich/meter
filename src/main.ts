@@ -1,17 +1,20 @@
 import './styles.css';
+import { usageHTML } from './usage-view';
+import { updateCassette, seekCassette } from './cassette';
 import { renderRecapActions } from './recap-view';
 import {
   renderActivity,
   renderTokenUsage,
   type ChartMetric,
 } from './charts';
-import type { ClockworkExport, ClockworkProject } from './clockwork';
+import type { ClockworkExport } from './clockwork';
 import {
   formatGeneratedAt,
   formatMinutes,
   formatNumber,
 } from './display';
 export { formatMinutes } from './display';
+import { projectChart } from './project-rows';
 import { exportMeterPNG } from './export-png';
 import { initProjectDeepLink, renderProjects } from './projects';
 import {
@@ -22,8 +25,8 @@ import {
   filterExport,
   hasDateData,
   hasSessionData,
-  hasTokenData,
-  presetToFilter,
+  activityFilter,
+  type ActivityRange,
   providersOf,
   type DateFilter,
   type RangePreset,
@@ -35,7 +38,7 @@ import {
   isSchemaSupported,
   structuralError,
 } from './validate';
-import { shouldCompareUpload } from './upload';
+import { isSample, shouldCompareUpload } from './upload';
 import { normalizePrompts } from './normalize';
 
 const el = (id: string) => document.getElementById(id);
@@ -47,6 +50,7 @@ let _rawData: ClockworkExport | null = null;
 let _compareData: ClockworkExport | null = null;
 let _currentSource: Source | null = null;
 let _activePreset: RangePreset | 'all' = 'all';
+let _activityRange: ActivityRange = '12w';
 let _providerFilter: string = 'all';
 let _minSession: number = 0;
 let _yMetric: ChartMetric = 'minutes';
@@ -79,6 +83,7 @@ function renderRangeBar(data: ClockworkExport): void {
   bar.querySelectorAll<HTMLButtonElement>('.range-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       _activePreset = (btn.dataset.preset ?? 'all') as RangePreset | 'all';
+      _activityRange = _activePreset;
       if (_rawData) rerender(_rawData);
       bar.querySelector<HTMLButtonElement>('[data-preset].active')?.focus();
     });
@@ -126,25 +131,14 @@ function renderProviderBar(providers: string[]): void {
   bar.hidden = false;
 
   const choices = ['all', ...providers];
-  const label = (key: string) => (key === 'all' ? 'Both' : key);
-  const buttons = choices
-    .map((key) => {
-      const active = key === _providerFilter;
-      return `<button class="range-btn${active ? ' active' : ''}" aria-pressed="${active}" data-provider="${escapeHtml(key)}" type="button">${escapeHtml(label(key))}</button>`;
-    })
-    .join('');
-
-  // In the combined ("Both") view with exactly two providers, the bars are split
-  // A|B — a legend maps each colour back to its tool.
-  const legend =
-    _providerFilter === 'all' && providers.length === 2
-      ? `<span class="prov-legend">
-           <span class="prov-key"><span class="prov-dot prov-dot-a"></span>${escapeHtml(providers[0])}</span>
-           <span class="prov-key"><span class="prov-dot prov-dot-b"></span>${escapeHtml(providers[1])}</span>
-         </span>`
-      : '';
-
-  bar.innerHTML = `<span class="range-label">tool</span>${buttons}${legend}`;
+  const buttons = choices.map((key, i) => {
+    const active = _providerFilter === key;
+    const label = i === 0 ? 'Both' : key === 'claude' ? 'Claude' : key === 'codex' ? 'Codex' : key;
+    const dot = i && providers.length === 2 && _providerFilter === 'all'
+      ? `<span class="prov-dot prov-dot-${i === 1 ? 'a' : 'b'}"></span>` : '';
+    return `<button class="range-btn${active ? ' active' : ''}" aria-pressed="${active}" data-provider="${escapeHtml(key)}" type="button">${dot}${escapeHtml(label)}</button>`;
+  });
+  bar.innerHTML = buttons.join('');
   bar.querySelectorAll<HTMLButtonElement>('[data-provider]').forEach((btn) => {
     btn.addEventListener('click', () => {
       _providerFilter = btn.dataset.provider ?? 'all';
@@ -154,21 +148,31 @@ function renderProviderBar(providers: string[]): void {
   });
 }
 
-function wireMetricToggle(): void {
-  document.querySelectorAll<HTMLButtonElement>('[data-metric]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      _yMetric = (btn.dataset.metric ?? 'minutes') as ChartMetric;
-      if (_rawData) rerender(_rawData);
-    });
-  });
-
+function applyAllFilters(data: ClockworkExport, filter: DateFilter | null = activityFilter(_activePreset)): ClockworkExport {
+  const view = applyFilter(data, filter);
+  return _minSession > 0 ? filterByMinSession(view, _minSession) : view;
 }
 
-function applyAllFilters(data: ClockworkExport): ClockworkExport {
-  const filter = _activePreset !== 'all' ? presetToFilter(_activePreset) : null;
-  let view = applyFilter(data, filter);
-  if (_minSession > 0) view = filterByMinSession(view, _minSession);
-  return view;
+// Local changes rebuild just Activity. Keep the assistant and session constraints.
+function updateActivity(source: ClockworkExport): void {
+  const section = el('activity')!;
+  const period = activityFilter(_activityRange);
+  const dated = hasDateData(source);
+  const view = applyAllFilters(source, dated ? period : null);
+  renderActivity(section, view, _yMetric, _activityRange, period, dated);
+  const select = section.querySelector('select');
+  if (select) select.onchange = () => {
+    _activityRange = select.value as ActivityRange;
+    updateActivity(source);
+    section.querySelector('select')?.focus({ preventScroll: true });
+  };
+  section.querySelectorAll<HTMLButtonElement>('[data-metric]').forEach(button => {
+    button.onclick = () => {
+      _yMetric = button.dataset.metric === 'prompts' ? 'prompts' : 'minutes';
+      updateActivity(source);
+      section.querySelector<HTMLButtonElement>('[data-metric].active')?.focus({ preventScroll: true });
+    };
+  });
 }
 
 function rerender(data: ClockworkExport): void {
@@ -210,23 +214,39 @@ function rerender(data: ClockworkExport): void {
   renderProviderBar(providers);
   renderRangeBar(data);
   renderSessionBar(data);
-  if (
-    _yMetric === 'tokens' &&
-    (!hasTokenData(view) || (compareView !== null && !hasTokenData(compareView)))
-  ) {
-    _yMetric = 'minutes';
-  }
-  renderReadout(view, compareView);
+  const chart = projectChart(view, compareView, mergeByPath);
+  renderReadout(view, chart.rows.length, compareView);
   renderTokenUsage(el('token-usage'), view, compareView);
   const activity = applyAllFilters(activitySource);
-  renderRecapActions(activity, _compareData ? compareView : null,
-    _currentSource?.kind === 'published', _activePreset, _minSession);
-  renderActivity(el('activity'), activity, _yMetric);
+  const usage = el('usage')!;
+  const files = _compareData && compareView ? [activity, compareView] : [activity];
+  usage.innerHTML = files.map(file => {
+    const mix = usageHTML(file.totals);
+    if (!mix || files.length === 1) return mix;
+    return `<h2>${escapeHtml(file.provider)}</h2>${mix}`;
+  }).join('');
+  if (_minSession && [data, _compareData].some(file => file?.tools || file?.skills)) {
+    usage.innerHTML = '<p class="hint">Clockwork reports tools and skills by day. Choose All under Sessions to see them.</p>';
+  }
+  const recaps = [{ view: activity, source: activitySource }];
+  if (_compareData && compareView) recaps.push({ view: compareView, source: _compareData });
+  renderRecapActions(recaps, _currentSource?.kind === 'published' || isSample(data), _activePreset, _minSession);
+  updateActivity(activitySource);
+  clear('timeline');
+  const duration = view.totals.minutes + (compareView?.totals.minutes ?? 0);
+  updateCassette(duration, _activePreset);
   if (!_compareData) renderTrend(activity);
   document.querySelector('.tokens')?.removeAttribute('hidden');
-  renderProjects(el('meter'), view, compareView, mergeByPath);
+  renderProjects(el('meter'), chart);
+  const download = document.querySelector<HTMLButtonElement>('#export')!;
+  download.disabled = !chart.rows.length;
+  const scope = [
+    isSample(data) ? 'Sample data' : '',
+    _activePreset === 'all' ? 'All time' : 'Last ' + _activePreset.slice(0, -1) + ' days',
+    _minSession ? _minSession + 'm+ sessions' : '',
+  ].filter(Boolean).join(' · ');
+  download.onclick = () => exportMeterPNG(chart, scope);
   initProjectDeepLink();
-  wireMetricToggle();
 }
 
 function clear(...ids: string[]): void {
@@ -237,8 +257,9 @@ function clear(...ids: string[]): void {
 }
 
 function renderError(headline: string, detail: string): void {
-  el('recap-banner')?.setAttribute('hidden', '');
-  clear('recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
+  updateCassette(0, 'all');
+  clear('timeline');
+  clear('usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
   document.querySelector('.section-head')?.setAttribute('hidden', '');
   document.querySelector('.tokens')?.setAttribute('hidden', '');
   const meter = el('meter');
@@ -253,20 +274,21 @@ function renderError(headline: string, detail: string): void {
 function renderMeta(data: ClockworkExport, source: Source, compare?: ClockworkExport | null): void {
   const meta = el('meta');
   if (!meta) return;
+  const sample = source.kind === 'published' || isSample(data);
   const src =
-    source.kind === 'upload'
+    !sample && source.kind === 'upload'
       ? `<span class="src" title="${escapeHtml(source.filename)}">your file</span>`
       : '';
   const providerChips = compare
     ? `<span class="chip chip-a">${escapeHtml(data.provider)}</span><span class="chip-vs">vs</span><span class="chip chip-b">${escapeHtml(compare.provider)}</span><button class="clear-compare" id="clear-compare" type="button" title="Exit comparison mode">✕ compare</button>`
-    : `<span class="chip">${source.kind === 'published' ? 'Sample data' : escapeHtml(data.provider)}</span>`;
+    : `<span class="chip">${sample ? 'Sample data' : escapeHtml(data.provider)}</span>`;
   meta.innerHTML = `
     ${providerChips}
     <span class="gen">updated ${escapeHtml(formatGeneratedAt(data.generated_at))}</span>
     ${src}`;
 }
 
-function renderReadout(data: ClockworkExport, compare?: ClockworkExport | null): void {
+function renderReadout(data: ClockworkExport, projects: number, compare?: ClockworkExport | null): void {
   const readout = el('readout');
   if (!readout) return;
   const t = data.totals;
@@ -274,17 +296,10 @@ function renderReadout(data: ClockworkExport, compare?: ClockworkExport | null):
   const minutes  = t.minutes  + (c?.minutes  ?? 0);
   const prompts  = t.prompts  + (c?.prompts  ?? 0);
   const sessions = t.sessions + (c?.sessions ?? 0);
-  // Unique project count. Key by path so a project touched by both tools (its
-  // own id per provider in v2, but the same path) counts once — matching the
-  // merged row list. Falls back to id when a path is absent (anonymized/v1).
-  const key = (p: ClockworkProject) => p.path ?? p.id;
-  const projects = compare
-    ? new Set([...data.projects.map(key), ...compare.projects.map(key)]).size
-    : t.projects;
   readout.innerHTML = `
     <div class="total">
-      <span class="total-value">${formatMinutes(minutes)}</span>
       <span class="total-label">Time logged</span>
+      <span class="total-value">${formatMinutes(minutes).replace(/([hm])/g, '<small>$1</small>')}</span>
     </div>
     <dl class="secondary">
       <div class="metric">
@@ -299,8 +314,6 @@ function renderReadout(data: ClockworkExport, compare?: ClockworkExport | null):
     </dl>`;
 }
 
-
-
 /** Show a bounded UTC timeline even when an export spans years. */
 function renderTrend(data: ClockworkExport): void {
   const buckets = trendBuckets(data, _activePreset);
@@ -313,14 +326,43 @@ function renderTrend(data: ClockworkExport): void {
   const caption = _activePreset === 'all'
     ? `${range(first, buckets[buckets.length - 1].last)} · ${period}`
     : `Last ${buckets.length} days`;
-  const bars = buckets.map(({ first, last, minutes }) =>
-    `<span title="${range(first, last)} · ${formatMinutes(minutes)}" style="height:${100 * minutes / peak}%"></span>`,
+  const timeline = el('timeline')!;
+  const bars = buckets.map(({ minutes }) =>
+    `<span style="height:${100 * minutes / peak}%"></span>`,
   ).join('');
-  el('readout')?.insertAdjacentHTML('beforeend', `
+  timeline.innerHTML = `
     <figure class="trend">
-      <div>${bars}</div>
-      <figcaption><span>${caption} · UTC</span>Peak ${formatMinutes(peak)}</figcaption>
-    </figure>`);
+      <figcaption><span>${caption} · UTC</span><strong></strong></figcaption>
+      <div>${bars}
+        <input type="range" min="0" max="${buckets.length - 1}" aria-label="Time logged by date">
+      </div>
+    </figure>`;
+
+  const slider = timeline.querySelector('input')!;
+  slider.style.setProperty('--bucket', (100 / buckets.length) + '%');
+  const reading = timeline.querySelector('strong')!;
+  const columns = timeline.querySelectorAll('.trend div span');
+  let selected = buckets.findIndex(bucket => bucket.minutes === peak);
+  function select(index: number, initial = false) {
+    columns[selected].classList.remove('selected');
+    selected = index;
+    columns[index].classList.add('selected');
+    const bucket = buckets[index];
+    const label = range(bucket.first, bucket.last) + ' · ' + formatMinutes(bucket.minutes);
+    slider.value = String(index);
+    slider.setAttribute('aria-valuetext', label);
+    reading.textContent = initial ? 'Peak ' + formatMinutes(peak) : label;
+    seekCassette((index + .5) / buckets.length, initial);
+  }
+  select(selected, true);
+  slider.oninput = () => select(slider.valueAsNumber);
+  slider.onfocus = () => select(selected);
+  slider.onpointermove = event => {
+    if (event.pointerType !== 'mouse' || event.buttons) return;
+    const rect = slider.getBoundingClientRect();
+    const i = Math.floor((event.clientX - rect.left) / rect.width * buckets.length);
+    if (i >= 0 && i < buckets.length) select(i);
+  };
 }
 
 /** Validate a parsed export and render it, or show a clear error. */
@@ -342,6 +384,7 @@ function show(data: ClockworkExport, source: Source): void {
   _compareData = null;
   _currentSource = source;
   _activePreset = 'all';
+  _activityRange = '12w';
   _providerFilter = 'all';
   _minSession = 0;
   _yMetric = 'minutes';
@@ -471,7 +514,13 @@ function wireControls(): void {
         /* clipboard permission denied */
       });
   };
-  const howto = el('howto');
+  const howto = el('howto')!;
+  const guide = el('guide-toggle')!;
+  guide.onclick = () => {
+    howto.hidden = !howto.hidden;
+    guide.setAttribute('aria-expanded', String(!howto.hidden));
+    if (!howto.hidden) howto.scrollIntoView({ block: 'nearest' });
+  };
   howto?.addEventListener('click', (e) => {
     const cmd = (e.target as Element).closest('.cmd');
     if ((e.target as Element).closest('.cmd-copy') && cmd) copyCommand(cmd);
@@ -484,12 +533,6 @@ function wireControls(): void {
   el('meta')?.addEventListener('click', (e) => {
     if ((e.target as Element).closest('#clear-compare')) clearCompare();
   });
-  el('export')?.addEventListener('click', () => {
-    if (!_rawData) return;
-    const filter = _activePreset !== 'all' ? presetToFilter(_activePreset) : null;
-    exportMeterPNG(applyFilter(_rawData, filter));
-  });
-
   input?.addEventListener('change', () => {
     const file = input.files?.[0];
     if (file) loadFromFile(file);

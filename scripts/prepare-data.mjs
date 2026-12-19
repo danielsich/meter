@@ -1,3 +1,5 @@
+import { sumTokenUsage } from '../src/stats.ts';
+import { sumUsage } from '../src/usage.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,46 +27,17 @@ function dateStrUTC(ord) {
 
 const SAMPLE_MODELS = [
   { model: 'claude-sonnet-4-6', share: 0.64, provider: 'claude' },
-  { model: 'gpt-5.3-codex', share: 0.23, provider: 'codex' },
-  { model: 'claude-opus-4-8', share: 0.13, provider: 'claude' },
+  { model: 'gpt-5.3-codex', share: 1, provider: 'codex' },
+  { model: 'claude-opus-4-8', share: 0.36, provider: 'claude' },
 ];
 
-function sumTokenUsage(usages) {
-  const byModel = new Map();
-  const total = {
-    responses: 0, input: 0, output: 0, cache_read: 0,
-    cache_write: 0, reasoning: 0, total: 0,
-  };
-  for (const usage of usages) {
-    for (const field of ['responses', 'input', 'output', 'cache_read', 'cache_write', 'reasoning']) {
-      total[field] += usage[field];
-    }
-    for (const model of usage.by_model) {
-      const current = byModel.get(model.model) ?? {
-        model: model.model,
-        responses: 0, input: 0, output: 0, cache_read: 0,
-        cache_write: 0, reasoning: 0, total: 0,
-      };
-      for (const field of ['responses', 'input', 'output', 'cache_read', 'cache_write', 'reasoning']) {
-        current[field] += model[field];
-      }
-      current.total = current.input + current.output + current.cache_read + current.cache_write;
-      byModel.set(model.model, current);
-    }
-  }
-  total.total = total.input + total.output + total.cache_read + total.cache_write;
-  return {
-    ...total,
-    by_model: [...byModel.values()].sort((a, b) => b.total - a.total),
-  };
-}
-
 /** Plausible daily model mix; cache dominates without flattening the UI. */
-function sampleTokens(promptCount, rng) {
+function sampleTokens(promptCount, rng, provider) {
   const responses = Math.max(1, Math.round(promptCount * (1.15 + rng() * 0.75)));
   let remaining = responses;
-  const by_model = SAMPLE_MODELS.flatMap((spec, index) => {
-    const count = index === SAMPLE_MODELS.length - 1
+  const models = SAMPLE_MODELS.filter(m => m.provider === provider);
+  const by_model = models.flatMap((spec, index) => {
+    const count = index === models.length - 1
       ? remaining
       : Math.min(remaining, Math.max(index === 0 ? 1 : 0, Math.round(responses * spec.share)));
     remaining -= count;
@@ -92,59 +65,86 @@ function sampleTokens(promptCount, rng) {
   return sumTokenUsage(by_model.map((model) => ({ ...model, by_model: [model] })));
 }
 
-/** Build one sample project ending on `todayOrd`, with a live tail streak. */
-function sampleProject(id, name, todayOrd, { span, minsBase, seed, tail }) {
+function sampleUsage(rng, prompts, sessions, provider) {
+  const weights = provider === 'claude'
+    ? { Bash: 2.4, Read: 1.8, Edit: 1.3, Grep: .9, Write: .45, Glob: .35 }
+    : { exec: 4.2, apply_patch: 1.3, web_search: .45 };
+  const by_tool = Object.entries(weights).map(([tool, weight]) => {
+    const calls = Math.floor(prompts * weight * rng());
+    const errors = provider === 'codex' ? null : Math.floor(rng() * (calls * .08 + 1));
+    return { tool, calls, errors };
+  }).filter(row => row.calls).sort((a, b) => b.calls - a.calls);
+  const by_skill = ['code-review', 'frontend-design', 'graphify', 'pdf', 'spreadsheets', 'humanizer']
+    .map((skill, i) => {
+      const uses = Math.floor(rng() * prompts / (4 + i * 2));
+      const by_user = Math.floor(rng() * (uses + 1));
+      const first = sessions[0].start + Math.floor(rng() * sessions[0].minutes * 30);
+      const last = uses > 1 ? sessions.at(-1).end - 30 : first;
+      return { skill, uses, by_user, ['by_' + provider]: uses - by_user, first, last };
+    }).filter(row => row.uses).sort((a, b) => b.uses - a.uses);
+  return {
+    tools: {
+      calls: by_tool.reduce((n, row) => n + row.calls, 0),
+      errors: by_tool.some(row => row.errors !== null)
+        ? by_tool.reduce((n, row) => n + (row.errors ?? 0), 0) : null,
+      by_tool,
+    },
+    skills: { uses: by_skill.reduce((n, row) => n + row.uses, 0), by_skill },
+  };
+}
+
+function sampleProject(name, provider, today, seed, frequency, tail) {
   const rng = makeRng(seed);
-  const daily = [];
-  const sessions = [];
-  const prompts = [];
+  const daily = [], sessions = [], prompts = [];
+  for (let k = 79; k >= 0; k--) {
+    const day = today - k;
+    const weekday = new Date(day * DAY_MS).getUTCDay();
+    const chance = frequency * (weekday === 0 || weekday === 6 ? .42 : 1);
+    if (k >= tail && (k % 17 === 9 || rng() > chance)) continue;
 
-  for (let k = span; k >= 0; k--) {
-    const ord = todayOrd - k;
-    const inTail = k < tail;
-    if (!inTail && (k % 5 === 0 || rng() < 0.35)) continue; // scattered gaps
-
-    const minutes = Math.round(minsBase * (0.5 + rng() * 1.4));
-    const promptCount = Math.max(1, Math.round(minutes / (6 + rng() * 8)));
-    const tokens = sampleTokens(promptCount, rng);
-    daily.push({ date: dateStrUTC(ord), minutes, prompts: promptCount, tokens });
-
-    const dayStartSec = ord * 86400;
-    const startHour = 8 + Math.floor(rng() * 3);
-    sessions.push({
-      start: dayStartSec + startHour * 3600,
-      end: dayStartSec + startHour * 3600 + minutes * 60,
-      minutes,
-      prompts: promptCount,
+    // Pick distinct time windows and jitter the start inside each window.
+    const windows = [7, 10, 13, 16, 20].filter(() => rng() < .39);
+    if (!windows.length) windows.push(9 + Math.floor(rng() * 10));
+    const blocks = windows.map(hour => {
+      const start = day * 86400 + hour * 3600 + Math.floor(rng() * 90) * 60;
+      const minutes = 3 + Math.floor(85 * rng() ** 1.65);
+      const count = Math.max(2, Math.round(minutes / (3 + rng() * 6)));
+      const end = start + minutes * 60;
+      prompts.push(start, end);
+      for (let i = 2; i < count; i++) prompts.push(start + Math.floor(rng() * minutes * 60));
+      return { start, end, minutes, prompts: count };
     });
-    for (let i = 0; i < promptCount; i++) {
-      prompts.push(Math.floor(dayStartSec + (startHour + rng() * 9) * 3600));
-    }
+    sessions.push(...blocks);
+    const minutes = blocks.reduce((sum, s) => sum + s.minutes, 0);
+    const count = blocks.reduce((sum, s) => sum + s.prompts, 0);
+    daily.push({
+      date: dateStrUTC(day), minutes, prompts: count,
+      tokens: sampleTokens(count, rng, provider),
+      ...sampleUsage(rng, count, blocks, provider),
+    });
   }
 
-  prompts.sort((a, b) => a - b);
-  sessions.sort((a, b) => a.start - b.start);
-  const minutes = daily.reduce((sum, d) => sum + d.minutes, 0);
-  const promptTotal = daily.reduce((sum, d) => sum + d.prompts, 0);
-  const tokens = sumTokenUsage(daily.map((day) => day.tokens));
-
   return {
-    id,
-    name,
-    provider: 'sample',
-    path: `/anon/${name}`,
-    first: sessions[0].start,
-    last: sessions[sessions.length - 1].end,
+    id: provider + '-' + name, name, provider, path: '/demo/' + name,
     totals: {
-      minutes,
-      prompts: promptTotal,
-      sessions: sessions.length,
-      active_days: daily.length,
+      minutes: daily.reduce((sum, d) => sum + d.minutes, 0),
+      prompts: prompts.length, sessions: sessions.length, active_days: daily.length,
+      first: sessions[0].start, last: sessions.at(-1).end,
     },
-    tokens,
-    daily,
-    sessions,
-    prompts,
+    tokens: sumTokenUsage(daily.map(day => day.tokens)),
+    ...sumUsage(daily),
+    daily, sessions, prompts: prompts.sort((a, b) => a - b),
+  };
+}
+
+function totals(projects) {
+  return {
+    projects: projects.length,
+    minutes: projects.reduce((s, p) => s + p.totals.minutes, 0),
+    prompts: projects.reduce((s, p) => s + p.totals.prompts, 0),
+    sessions: projects.reduce((s, p) => s + p.totals.sessions, 0),
+    tokens: sumTokenUsage(projects.map(p => p.tokens)),
+    ...sumUsage(projects),
   };
 }
 
@@ -165,43 +165,28 @@ function buildSample() {
   );
 
   const projects = [
-    sampleProject('sample-1', 'project-1', todayOrd, {
-      span: 74,
-      minsBase: 150,
-      seed: 11,
-      tail: 9,
-    }),
-    sampleProject('sample-2', 'project-2', todayOrd, {
-      span: 66,
-      minsBase: 95,
-      seed: 29,
-      tail: 5,
-    }),
-    sampleProject('sample-3', 'project-3', todayOrd, {
-      span: 52,
-      minsBase: 60,
-      seed: 47,
-      tail: 3,
-    }),
-  ];
-  const tokens = sumTokenUsage(projects.map((project) => project.tokens));
-  const providerTotals = {
-    projects: projects.length,
-    minutes: projects.reduce((s, p) => s + p.totals.minutes, 0),
-    prompts: projects.reduce((s, p) => s + p.totals.prompts, 0),
-    sessions: projects.reduce((s, p) => s + p.totals.sessions, 0),
-    tokens,
-  };
+    sampleProject('fieldnotes-web', 'claude', todayOrd, 11, .65, 6),
+    sampleProject('fieldnotes-web', 'codex', todayOrd, 17, .30, 2),
+    sampleProject('tideline-api', 'claude', todayOrd, 29, .21, 0),
+    sampleProject('tideline-api', 'codex', todayOrd, 37, .44, 3),
+    sampleProject('prism-icons', 'claude', todayOrd, 47, .24, 0),
+    sampleProject('relay-cli', 'codex', todayOrd, 53, .16, 1),
+  ].sort((a, b) => b.totals.minutes - a.totals.minutes);
+  const providers = ['claude', 'codex'];
+  const by_provider = Object.fromEntries(providers.map(provider =>
+    [provider, totals(projects.filter(p => p.provider === provider))]));
 
   return {
     schema: 'clockwork/v3',
     generated_at: now.toISOString(),
     provider: 'sample',
-    providers: ['sample'],
+    providers,
     tokens: true,
+    tools: true,
+    skills: true,
     daily_tz: 'UTC',
     projects,
-    totals: { ...providerTotals, by_provider: { sample: providerTotals } },
+    totals: { ...totals(projects), by_provider },
   };
 }
 

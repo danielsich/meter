@@ -1,4 +1,7 @@
-import { paint, ribbon } from './recap-art';
+import { wireSound } from './recap-sound';
+import { activityFilter, filterByMinSession, type RangePreset } from './stats';
+import { isSample } from './upload';
+import { paint } from './recap-art';
 import type { ClockworkExport } from './clockwork';
 import { recapCards, recapTracklist, type RecapCard } from './recap';
 
@@ -10,50 +13,13 @@ const jump = dialog.querySelector<HTMLSelectElement>('#recap-jump')!;
 const progress = dialog.querySelector<HTMLElement>('#recap-progress')!;
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const banner = document.querySelector<HTMLElement>('#recap-banner')!;
-const cover = banner.querySelector('canvas')!;
-const coverPen = cover.getContext('2d')!;
 const play = dialog.querySelector<HTMLButtonElement>('#recap-play')!;
 const flip = dialog.querySelector<HTMLButtonElement>('#recap-flip')!;
 const track = dialog.querySelector<HTMLElement>('#recap-track')!;
-let targetX = 0, targetY = 0, x = 0, y = 0;
-let coverFrame = 0, lastCover = 0;
-let visible = false;
 
-banner.onpointermove = event => {
-  const box = banner.getBoundingClientRect();
-  targetX = (event.clientX - box.left) / box.width - .5;
-  targetY = (event.clientY - box.top) / box.height - .5;
-};
-banner.onpointerleave = () => { targetX = targetY = 0; };
-
-function drawCover(now: number) {
-  cancelAnimationFrame(coverFrame);
-  if (!visible || dialog.open || document.hidden) return;
-  if (!motion.matches && now - lastCover < 32) {
-    coverFrame = requestAnimationFrame(drawCover);
-    return;
-  }
-  lastCover = now;
-  x += (targetX - x) * .09;
-  y += (targetY - y) * .09;
-  coverPen.clearRect(0, 0, cover.width, cover.height);
-  coverPen.save();
-  coverPen.translate(420, 180);
-  coverPen.scale(.92, .92);
-  ribbon(coverPen, motion.matches ? 0 : now * .00048, motion.matches ? 0 : y, motion.matches ? 0 : x);
-  coverPen.restore();
-  if (!motion.matches) coverFrame = requestAnimationFrame(drawCover);
-}
-function refreshCover() { drawCover(performance.now()); }
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  refreshCover();
-}).observe(banner);
-document.addEventListener('visibilitychange', refreshCover);
-motion.addEventListener('change', refreshCover);
-
-function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
+function openRecap(cards: RecapCard[], scope: string, file: ClockworkExport) {
+  const tracklist = recapTracklist(file);
+  const stopSound = wireSound(dialog.querySelector<HTMLButtonElement>('#recap-sound')!, file);
   const pen = canvas.getContext('2d')!;
   const duration = 7500;
   let index = 0, elapsed = 0, frame = 0, last = 0;
@@ -67,7 +33,8 @@ function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
     return button;
   });
   track.replaceChildren(...segments);
-  jump.replaceChildren(...cards.map((card, i) => new Option((i + 1) + '. ' + card.title, String(i))));
+  jump.replaceChildren(...cards.map((card, i) => new Option((i + 1) + '. ' +
+    (card.kind === 'finale' ? 'Your cassette & persona' : card.title), String(i))));
   jump.onpointerdown = () => playback(true);
   jump.onchange = () => {
     show(jump.selectedIndex);
@@ -111,7 +78,9 @@ function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
     flip.textContent = reverse ? 'Persona' : 'Tracklist';
     flip.title = reverse ? 'Show your persona without project names' : 'Show your top projects by name';
     paint(pen, card, scope, 0);
+    const cover = card.kind === 'finale' && card.bars;
     const description = [card.title, card.value, ...card.lines,
+      ...(cover ? ['Cassette art based on your activity by weekday and local hour'] : []),
       ...(card.stats ?? []).map(pair => pair.join(' ')), scope].join('. ');
     canvas.setAttribute('aria-label', description);
     progress.textContent = `Track ${i + 1} / ${cards.length}`;
@@ -178,8 +147,8 @@ function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
     link.click();
   };
   dialog.onclose = () => {
+    stopSound();
     cancelAnimationFrame(frame);
-    refreshCover();
   };
   show(0);
   dialog.showModal();
@@ -188,23 +157,33 @@ function openRecap(cards: RecapCard[], scope: string, tracklist?: RecapCard) {
 
 dialog.querySelector<HTMLButtonElement>('#recap-close')!.onclick = () => dialog.close();
 
-export function renderRecapActions(data: ClockworkExport, compare: ClockworkExport | null,
-  sample: boolean, range: string, minSession: number) {
+export function renderRecapActions(files: { view: ClockworkExport; source: ClockworkExport }[],
+  sample: boolean, range: RangePreset | 'all', minSession: number) {
   const actions = document.getElementById('recap-actions')!;
   actions.replaceChildren();
-  for (const file of compare ? [data, compare] : [data]) {
+  if (sample || files.every(({ source }) => isSample(source))) {
+    actions.innerHTML = `<button class="btn" type="button" disabled aria-describedby="unlock">Play recap</button>
+      <p id="unlock"><button type="button" class="open-personal">Open your own export</button> to play your recap.</p>`;
+    actions.querySelector<HTMLButtonElement>('.open-personal')!.onclick = () => document.getElementById('load')!.click();
+    return;
+  }
+  for (const { view: file, source } of files) {
+    if (isSample(source)) continue;
     const t = file.totals;
-    if (!t.minutes && !t.sessions && !t.prompts && !t.tokens?.total) continue;
+    if (!t.minutes && !t.sessions && !t.prompts && !t.tokens?.total && !t.tools?.calls && !t.skills?.uses) continue;
     const button = document.createElement('button');
     button.className = 'btn';
     button.type = 'button';
-    button.textContent = compare ? `${file.provider} recap` : 'Play recap';
+    button.textContent = files.length > 1 ? `${file.provider} recap` : 'Play recap';
     button.onclick = () => {
-      const scope = [sample ? 'Sample' : file.provider === 'both' ? 'Claude + Codex' : file.provider, range === 'all' ? 'All time' : range,
+      const scope = [file.provider === 'both' ? 'Claude + Codex' : file.provider, range === 'all' ? 'All time' : range,
         minSession ? minSession + 'm+ sessions' : ''].filter(Boolean).join(' · ');
-      openRecap(recapCards(file, range !== 'all'), scope, recapTracklist(file));
+      const period = activityFilter(range);
+      // Keep assistant and session filters when looking back beyond the date range.
+      const history = period ? { source: filterByMinSession(source, minSession), period } : undefined;
+      const cards = recapCards(file, !!period, history);
+      openRecap(cards, scope, file);
     };
     actions.append(button);
   }
-  banner.hidden = !actions.childElementCount;
 }

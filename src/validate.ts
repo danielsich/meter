@@ -43,6 +43,35 @@ function optionalCount(v: unknown): boolean {
   return v === undefined || typeof v === 'number';
 }
 
+function count(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
+function usageError({ tools, skills }: Record<string, unknown>, path: string): string | null {
+  if (tools !== undefined) {
+    const valid = (row: unknown) => isObject(row) && count(row.calls) &&
+      (row.errors === null || (count(row.errors) && row.errors <= row.calls));
+    if (!isObject(tools) || !valid(tools) || !Array.isArray(tools.by_tool))
+      return `Invalid "${path}.tools" counts or breakdown.`;
+    for (const row of tools.by_tool) {
+      if (!valid(row) || typeof row.tool !== 'string')
+        return `Invalid "${path}.tools.by_tool" entry.`;
+    }
+  }
+  if (skills !== undefined) {
+    if (!isObject(skills) || !count(skills.uses) || !Array.isArray(skills.by_skill))
+      return `Invalid "${path}.skills" count or breakdown.`;
+    for (const row of skills.by_skill) {
+      if (!isObject(row) || typeof row.skill !== 'string' || !count(row.uses) ||
+          !count(row.by_user) || (row.by_claude !== undefined && !count(row.by_claude)) ||
+          (row.by_codex !== undefined && !count(row.by_codex)) ||
+          !count(row.first) || !count(row.last) || row.last < row.first || row.last > 8640000000000)
+        return `Invalid "${path}.skills.by_skill" entry.`;
+    }
+  }
+  return null;
+}
+
 const TOKEN_NUMBER_FIELDS = [
   'responses',
   'input',
@@ -93,8 +122,10 @@ export function structuralError(data: unknown): string | null {
 
   if (data.provider !== undefined && typeof data.provider !== 'string')
     return 'Field "provider" must be a string.';
-  if (data.tokens !== undefined && typeof data.tokens !== 'boolean')
-    return 'Field "tokens" must be a boolean.';
+  for (const flag of ['tokens', 'tools', 'skills']) {
+    if (data[flag] !== undefined && typeof data[flag] !== 'boolean')
+      return `Field "${flag}" must be a boolean.`;
+  }
   if (data.providers !== undefined) {
     if (!Array.isArray(data.providers)) return 'Field "providers" must be an array.';
     for (const name of data.providers as unknown[])
@@ -106,6 +137,8 @@ export function structuralError(data: unknown): string | null {
   if (!isObject(data.totals)) return 'Missing a "totals" object.';
   if (!optionalCount(data.totals.human_prompts))
     return 'Field "totals.human_prompts" must be a number.';
+  const usageIssue = usageError(data.totals, 'totals');
+  if (usageIssue) return usageIssue;
   if (data.totals.tokens !== undefined) {
     const error = tokenUsageError(data.totals.tokens, 'totals.tokens');
     if (error) return error;
@@ -116,6 +149,8 @@ export function structuralError(data: unknown): string | null {
       if (!isObject(totals)) return `Field "totals.by_provider.${provider}" must be an object.`;
       if (!optionalCount(totals.human_prompts))
         return `Field "totals.by_provider.${provider}.human_prompts" must be a number.`;
+      const usageIssue = usageError(totals, `totals.by_provider.${provider}`);
+      if (usageIssue) return usageIssue;
       if (totals.tokens !== undefined) {
         const error = tokenUsageError(totals.tokens, `totals.by_provider.${provider}.tokens`);
         if (error) return error;
@@ -130,6 +165,8 @@ export function structuralError(data: unknown): string | null {
     if (p.provider !== undefined && typeof p.provider !== 'string')
       return 'A project\'s "provider" is not a string.';
     if (!isObject(p.totals)) return 'A project is missing its "totals" object.';
+    const usageIssue = usageError(p, 'projects[]');
+    if (usageIssue) return usageIssue;
     if (p.tokens !== undefined) {
       const error = tokenUsageError(p.tokens, 'projects[].tokens');
       if (error) return error;
@@ -142,6 +179,8 @@ export function structuralError(data: unknown): string | null {
         if (typeof e.date !== 'string') return 'A "daily" entry has a non-string "date".';
         if (!optionalCount(e.human_prompts))
           return 'A "daily" entry has a non-number "human_prompts".';
+        const usageIssue = usageError(e, 'projects[].daily[]');
+        if (usageIssue) return usageIssue;
         if (e.tokens !== undefined) {
           const error = tokenUsageError(e.tokens, 'projects[].daily[].tokens');
           if (error) return error;

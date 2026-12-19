@@ -6,9 +6,13 @@ import {
   formatNumber,
   formatTick,
   formatTokens,
+  shortDate,
 } from './display';
 import {
   activeDates,
+  activityRanges,
+  type ActivityRange,
+  type DateFilter,
   allPrompts,
   allSessions,
   computeStreaks,
@@ -36,7 +40,7 @@ export function heatmapHTML(prompts: number[]): string {
       return `<span class="cell lvl-${hourLevel(
         count,
         max,
-      )}" title="${label}"></span>`;
+      )}" style="--height:${max ? 100 * count / max : 0}%" title="${label}"></span>`;
     })
     .join('');
   const axis = [0, 6, 12, 18, 23]
@@ -45,24 +49,44 @@ export function heatmapHTML(prompts: number[]): string {
   return `<div class="heat">${cells}</div><div class="heat-axis">${axis}</div>`;
 }
 
-/** GitHub-style last-12-weeks contribution calendar. */
-function contributionHTML(data: ClockworkExport): string {
-  const { columns } = contributionGrid(data, 12);
-  const cells = columns
-    .map((column) =>
-      column
-        .map((cell) => {
-          if (cell.inFuture) return `<span class="cell empty"></span>`;
-          const time =
-            cell.minutes > 0 ? formatMinutes(cell.minutes) : 'no activity';
-          return `<span class="cell lvl-${cell.level}" title="${escapeHtml(
-            formatDayLabel(cell.dateStr),
-          )}: ${time}"></span>`;
-        })
-        .join(''),
-    )
-    .join('');
-  return `<div class="contrib">${cells}</div>`;
+/** Short windows use a single strip. Longer windows fill one column per week. */
+function contributionHTML(data: ClockworkExport, period: DateFilter | null): string {
+  const days = contributionGrid(data, period);
+  if (!days.length) return '';
+  const strip = days.length <= 7;
+  const rows = strip ? 1 : 7;
+  const columns = Math.ceil(days.length / rows);
+  const cells = days.map(({ dateStr, minutes, level }) => {
+    const time = minutes > 0 ? formatMinutes(minutes) : 'no activity';
+    const label = formatDayLabel(dateStr) + ', ' + dateStr.slice(0, 4) + ' · ' + time;
+    return `<span class="cell lvl-${level}" title="${escapeHtml(label)}"></span>`;
+  }).join('');
+  const first = days[0].dateStr;
+  const last = days[days.length - 1].dateStr;
+  const years = first.slice(0, 4) !== last.slice(0, 4);
+  const label = (date: string) => shortDate(date) + (years ? ', ' + date.slice(0, 4) : '');
+  const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+  const month = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
+  let axis = `<span>${escapeHtml(label(first))}</span><span>${escapeHtml(label(last))}</span>`;
+  if (strip) {
+    axis = days.map(d => `<span>${weekday.format(new Date(d.dateStr + 'T00:00:00Z'))}</span>`).join('');
+  } else if (columns >= 12) {
+    axis = days.map(({ dateStr }, i) => {
+      if (i % 7 || (i && dateStr.slice(5, 7) === days[i - 7].dateStr.slice(5, 7))) return '';
+      // Leave space for a full label near both edges.
+      if (!i && dateStr.slice(5, 7) !== days[14].dateStr.slice(5, 7)) return '';
+      if (i / 7 > columns - (columns >= 26 ? 3 : 1)) return '';
+      const name = years && (i === 0 || dateStr.slice(5, 7) === '01')
+        ? dateStr.slice(0, 4) : month.format(new Date(dateStr + 'T00:00:00Z'));
+      return `<span style="grid-column:${1 + i / 7}">${name}</span>`;
+    }).join('');
+  }
+  return `<div class="calendar-scroll">
+    <div class="calendar-grid${strip ? ' week-strip' : columns >= 12 ? ' month-grid' : ''}" style="--columns:${columns};--rows:${rows}">
+      <div class="contrib">${cells}</div>
+      <div class="calendar-axis">${axis}</div>
+    </div>
+  </div>`;
 }
 
 /** Scatter plot: session start time-of-day (X) vs duration or prompts (Y). */
@@ -80,57 +104,31 @@ function sessionRhythmHTML(sessions: SessionEntry[], metric: ChartMetric): strin
     if (value > maxY) maxY = value;
   }
 
-  const VW = 780, VH = 160;
-  const ML = 46, MR = 12, MT = 10, MB = 28;
-  const cW = VW - ML - MR;
-  const cH = VH - MT - MB;
+  // Position data in percentages while keeping labels and dots at CSS pixel sizes.
   const { axisMax, ticks } = buildScale(maxY);
-
-  const xOf = (seconds: number) => {
-    const date = new Date(seconds * 1000);
-    return ML + ((date.getHours() + date.getMinutes() / 60) / 24) * cW;
-  };
-  const yOf = (value: number) => MT + cH - Math.min(1, value / axisMax) * cH;
-
-  const gridLines = [6, 12, 18]
-    .map((hour) => {
-      const x = (ML + (hour / 24) * cW).toFixed(1);
-      return `<line x1="${x}" y1="${MT}" x2="${x}" y2="${MT + cH}" stroke="#2b3743" stroke-width="1"/>`;
-    })
-    .join('');
-
-  const xAxis = [0, 6, 12, 18, 24]
-    .map((hour) => {
-      const x = (ML + (hour / 24) * cW).toFixed(1);
-      const label = hour < 24 ? `${hour}` : '';
-      return (
-        `<line x1="${x}" y1="${MT + cH}" x2="${x}" y2="${MT + cH + 4}" stroke="#2b3743" stroke-width="1"/>` +
-        (label
-          ? `<text x="${x}" y="${VH - 3}" text-anchor="middle" fill="#8a97a2" font-size="10" font-family="'JetBrains Mono',monospace">${label}</text>`
-          : '')
-      );
-    })
-    .join('');
-
-  const yAxis = ticks
-    .map((tick) => {
-      const y = yOf(tick).toFixed(1);
-      const label = usePrompts ? String(tick) : formatTick(tick);
-      return (
-        `<line x1="${ML - 4}" y1="${y}" x2="${ML}" y2="${y}" stroke="#2b3743" stroke-width="1"/>` +
-        `<text x="${ML - 7}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" fill="#8a97a2" font-size="9" font-family="'JetBrains Mono',monospace">${label}</text>`
-      );
-    })
-    .join('');
+  const xOf = (date: Date) => 100 * (date.getHours() + date.getMinutes() / 60) / 24;
+  const yOf = (value: number) => 100 * (1 - Math.min(1, value / axisMax));
+  const xAxis = [0, 6, 12, 18, 24].map(hour => {
+    const x = hour / 24 * 100 + '%';
+    const anchor = hour === 24 ? 'end' : hour ? 'middle' : 'start';
+    return `<line x1="${x}" y1="0" x2="${x}" y2="100%"/>
+      <text x="${x}" y="100%" dy="22" text-anchor="${anchor}">${String(hour).padStart(2, '0')}:00</text>`;
+  }).join('');
+  const yAxis = ticks.map(tick => {
+    const y = yOf(tick) + '%';
+    return `<line x1="0" y1="${y}" x2="100%" y2="${y}"/>
+      <text x="-9" y="${y}" dy="4" text-anchor="end">${usePrompts ? tick : formatTick(tick)}</text>`;
+  }).join('');
 
   const dots = sessions
     .map((session) => {
-      const cx = xOf(session.start).toFixed(1);
+      const start = new Date(session.start * 1000);
+      const cx = xOf(start).toFixed(2);
       const cy = yOf(yVal(session)).toFixed(1);
       const tip = usePrompts
         ? `${formatNumber(session.prompts)} prompts · ${formatMinutes(session.minutes)}`
         : `${formatMinutes(session.minutes)} · ${formatNumber(session.prompts)} prompts`;
-      return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#d8a24a" opacity="0.52"><title>${escapeHtml(tip)}</title></circle>`;
+      return `<circle cx="${cx}%" cy="${cy}%" r="3.5" fill="var(--accent)" opacity="0.52"><title>${escapeHtml(start.toLocaleString())} · ${escapeHtml(tip)}</title></circle>`;
     })
     .join('');
 
@@ -139,22 +137,22 @@ function sessionRhythmHTML(sessions: SessionEntry[], metric: ChartMetric): strin
     : 'Each dot is a session. Its position shows the start time and duration.';
 
   const toggle = (value: ChartMetric, label: string) =>
-    `<button class="toggle-btn${sessionMetric === value ? ' active' : ''}" data-metric="${value}" type="button">${label}</button>`;
+    `<button class="toggle-btn${sessionMetric === value ? ' active' : ''}" aria-pressed="${sessionMetric === value}" data-metric="${value}" type="button">${label}</button>`;
 
   return `
     <div class="scatter-wrap card">
       <div class="chart-header">
-        <h3>Session rhythm</h3>
+        <h3>Session rhythm <small>Local time</small></h3>
         <div class="chart-toggle" role="group" aria-label="Y axis metric">
-          ${toggle('minutes', 'time')}${toggle('prompts', 'prompts')}
+          ${toggle('minutes', 'Duration')}${toggle('prompts', 'Prompts')}
         </div>
       </div>
       <p class="chart-sub">${subLabel}</p>
-      <svg class="scatter" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Scatter plot of session start time versus ${usePrompts ? 'prompts' : 'duration'}">
-        <line x1="${ML}" y1="${MT}" x2="${ML}" y2="${MT + cH}" stroke="#2b3743" stroke-width="1"/>
-        <line x1="${ML}" y1="${MT + cH}" x2="${ML + cW}" y2="${MT + cH}" stroke="#2b3743" stroke-width="1"/>
-        ${gridLines}${xAxis}${yAxis}${dots}
-      </svg>
+      <div class="scatter-plot">
+        <svg class="scatter" role="img" aria-label="Session start in local time versus ${usePrompts ? 'prompts' : 'duration'}">
+          ${xAxis}${yAxis}${dots}
+        </svg>
+      </div>
     </div>`;
 }
 
@@ -248,6 +246,8 @@ export function renderTokenUsage(
 ): void {
   if (!container) return;
 
+  const total = container.closest('details')?.querySelector('summary span');
+  if (total) total.textContent = '';
   const primary = data.totals.tokens;
   const secondary = compare?.totals.tokens;
   if (!primary || (compare && !secondary)) {
@@ -263,6 +263,7 @@ export function renderTokenUsage(
   }
 
   const usage = sumTokenUsage([primary, secondary]) as TokenUsage;
+  if (total) total.textContent = formatTokens(usage.total);
   const reusableInput = usage.input + usage.cache_read;
   const cachePct = reusableInput > 0 ? (usage.cache_read / reusableInput) * 100 : 0;
   const freshPct = 100 - cachePct;
@@ -333,42 +334,45 @@ export function renderActivity(
   activity: HTMLElement | null,
   data: ClockworkExport,
   metric: ChartMetric,
+  range: ActivityRange,
+  period: DateFilter | null,
+  dated: boolean,
 ): void {
   if (!activity) return;
+  const options = Object.entries(activityRanges).map(([key, name]) =>
+    `<option value="${key}"${range === key ? ' selected' : ''}>${name}</option>`).join('');
+  const header = `<div class="activity-header">
+    <h2>Activity</h2>
+    ${dated ? `<select aria-label="Activity timeframe">${options}</select>` : ''}
+  </div>`;
 
   const streaks = computeStreaks(activeDates(data));
   const prompts = allPrompts(data);
 
   if (streaks.activeDays === 0) {
-    activity.innerHTML = prompts
-      ? `<div class="heat-wrap card"><h3>When you work</h3>${heatmapHTML(
+    if (dated) {
+      activity.innerHTML = header + '<p class="hint" role="status">No activity in this range. Try a longer timeframe or change the session filter.</p>';
+      return;
+    }
+    activity.innerHTML = header + (prompts
+      ? `<div class="heat-wrap card"><h3>When you work <small>Prompts · Local time</small></h3>${heatmapHTML(
           prompts,
         )}</div>`
-      : `<div class="hint card">Export with <code>--detail daily</code> or richer to see streaks and the calendar.</div>`;
+      : `<div class="hint card">Export with <code>--detail daily</code> or richer to see streaks and the calendar.</div>`);
     return;
   }
 
-  const streakCard = (value: string, label: string, tag = '') =>
-    `<div class="stat-card">
-       <span class="sc-value">${value}</span>
-       <span class="sc-label">${label}</span>
-       ${tag}
-     </div>`;
-
-  const liveTag = `<span class="sc-tag ${streaks.live ? 'live' : 'ended'}">${
-    streaks.live ? 'live' : 'ended'
-  }</span>`;
-
+  const days = (n: number) => `<strong>${n}</strong> ${n === 1 ? 'day' : 'days'}`;
   const streakCards = `
     <div class="streaks">
-      ${streakCard(String(streaks.current), 'current streak · days', liveTag)}
-      ${streakCard(String(streaks.longest), 'longest streak · days')}
-      ${streakCard(String(streaks.activeDays), 'total active days')}
+      <span><b>${streaks.live ? 'Current streak' : 'Last streak'}</b> ${days(streaks.current)}</span>
+      <span><b>Longest streak</b> ${days(streaks.longest)}</span>
+      <span><b>Active days</b> <strong>${streaks.activeDays}</strong></span>
     </div>`;
 
   const heat = prompts
-    ? `<div class="heat-wrap"><h3>When you work</h3>${heatmapHTML(prompts)}</div>`
-    : `<div class="hint">Export with <code>clockwork both export</code> (default <code>--detail raw</code>) to see hourly activity.</div>`;
+    ? `<div class="heat-wrap"><h3>When you work <small>Prompts · Local time</small></h3>${heatmapHTML(prompts)}</div>`
+    : `<div class="hint">Export with <code>clockwork both export --tokens --tools --skills</code> (default <code>--detail raw</code>) to see hourly activity.</div>`;
 
   const sessions = allSessions(data);
   const scatter = sessions.length
@@ -376,11 +380,13 @@ export function renderActivity(
     : '';
 
   activity.innerHTML = `
-    <h2>Activity</h2>
+    ${header}
     ${streakCards}
     <div class="cal-heat">
-      <div class="calendar"><h3>Last 12 weeks</h3>${contributionHTML(data)}</div>
+      <div class="calendar"><h3>Time logged <small>UTC</small></h3>${contributionHTML(data, period)}</div>
       ${heat}
     </div>
     ${scatter}`;
+  const scroll = activity.querySelector('.calendar-scroll');
+  if (scroll) scroll.scrollLeft = scroll.scrollWidth;
 }

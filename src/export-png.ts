@@ -1,10 +1,11 @@
-import type { ClockworkExport } from './clockwork';
+import type { ProjectChart } from './project-rows';
 import {
   buildScale,
   formatMinutes,
   formatNumber,
   formatTick,
-} from './display';
+  formatTokens,
+} from './display.ts';
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -28,16 +29,14 @@ function roundRect(
 }
 
 /** Render the current meter panel to a PNG and trigger a download. */
-export function exportMeterPNG(data: ClockworkExport): void {
-  const projects = [...data.projects].sort(
-    (a, b) => b.totals.minutes - a.totals.minutes,
-  );
+export function exportMeterPNG(chart: ProjectChart, scope: string): void {
+  const { rows: projects, providerA, providerB, showTokens } = chart;
   if (!projects.length) return;
 
   const DPR = 2;
   const W = 880;
-  const PX = 28, PT = 56, PB = 28;
-  const ROW_H = 48, GAP = 8;
+  const PX = 28, PT = 84, PB = 28;
+  const ROW_H = 58, GAP = 8;
   const H = PT + projects.length * (ROW_H + GAP) - GAP + PB;
 
   const canvas = document.createElement('canvas');
@@ -47,15 +46,26 @@ export function exportMeterPNG(data: ClockworkExport): void {
   ctx.scale(DPR, DPR);
 
   roundRect(ctx, 0, 0, W, H, 14);
-  ctx.fillStyle = '#171e25';
+  ctx.fillStyle = '#151821';
   ctx.fill();
-  ctx.strokeStyle = '#2b3743';
+  ctx.strokeStyle = '#2a2e3b';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  const { axisMax, ticks } = buildScale(projects[0].totals.minutes);
+  const { axisMax, ticks } = buildScale(projects[0].totalMinutes);
   const cL = PX, cR = W - PX;
   const cW = cR - cL;
+
+  ctx.font = `600 15px 'Space Grotesk', system-ui`;
+  ctx.fillStyle = '#f3f5fc';
+  ctx.fillText('meter   /   ' + scope, cL, 30, 500);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#a7bcff';
+  ctx.fillText(providerA, cR - (providerB ? 150 : 0), 30, 139);
+  if (providerB) {
+    ctx.fillStyle = '#7adecc';
+    ctx.fillText(providerB, cR, 30, 139);
+  }
 
   ctx.font = `11px 'JetBrains Mono', monospace`;
   ctx.fillStyle = '#8a97a2';
@@ -63,7 +73,7 @@ export function exportMeterPNG(data: ClockworkExport): void {
   for (const tick of ticks) {
     const x = cL + (tick / axisMax) * cW;
     ctx.fillText(formatTick(tick), x, PT - 18);
-    ctx.strokeStyle = '#2b3743';
+    ctx.strokeStyle = '#2a2e3b';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, PT - 13);
@@ -71,7 +81,7 @@ export function exportMeterPNG(data: ClockworkExport): void {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#2b3743';
+  ctx.strokeStyle = '#2a2e3b';
   ctx.lineWidth = 1;
   ctx.globalAlpha = 0.6;
   for (const tick of ticks) {
@@ -85,59 +95,48 @@ export function exportMeterPNG(data: ClockworkExport): void {
 
   projects.forEach((project, index) => {
     const y = PT + index * (ROW_H + GAP);
-    const barWidth = (project.totals.minutes / axisMax) * cW;
+    const unit = cW / axisMax;
 
     roundRect(ctx, cL, y, cW, ROW_H, 9);
-    ctx.fillStyle = '#1f2831';
+    ctx.fillStyle = '#202430';
     ctx.fill();
-    ctx.strokeStyle = '#2b3743';
+    ctx.strokeStyle = '#2a2e3b';
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    if (barWidth > 0) {
-      const gradient = ctx.createLinearGradient(cL, 0, cL + barWidth, 0);
-      gradient.addColorStop(0, 'rgba(216,162,74,0.16)');
-      gradient.addColorStop(1, 'rgba(216,162,74,0.24)');
-      roundRect(ctx, cL, y, barWidth, ROW_H, 9);
-      ctx.fillStyle = gradient;
-      ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#819fff';
+    ctx.fillRect(cL, y + ROW_H - 6, project.minutesA * unit, 6);
+    ctx.fillStyle = '#7adecc';
+    ctx.fillRect(cL + project.minutesA * unit, y + ROW_H - 6, project.minutesB * unit, 6);
+    ctx.restore();
 
-      ctx.save();
-      ctx.shadowColor = 'rgba(216,162,74,0.4)';
-      ctx.shadowBlur = 8;
-      ctx.strokeStyle = '#f0c46a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cL + barWidth, y + 1);
-      ctx.lineTo(cL + barWidth, y + ROW_H - 1);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    const mid = y + ROW_H / 2 + 5;
-
-    ctx.font = `12px 'JetBrains Mono', monospace`;
-    ctx.fillStyle = '#8a97a2';
+    const mid = y + ROW_H / 2 + 2;
     ctx.textAlign = 'left';
-    ctx.fillText(String(index + 1).padStart(2, '0'), cL + 12, mid);
-
     ctx.font = `500 14px 'Space Grotesk', system-ui`;
-    ctx.fillStyle = '#e8e4d9';
-    const maxNameWidth = cW * 0.45;
-    let name = project.name;
+    ctx.fillStyle = '#f3f5fc';
+    const maxNameWidth = providerB ? 245 : 410;
+    let name = project.name.slice(0, 100);
     while (name.length > 3 && ctx.measureText(name).width > maxNameWidth) {
       name = name.slice(0, -1);
     }
     if (name !== project.name) name += '…';
-    ctx.fillText(name, cL + 40, mid);
+    ctx.fillText(name, cL + 12, mid, maxNameWidth);
 
     ctx.font = `500 13px 'JetBrains Mono', monospace`;
-    ctx.fillStyle = '#e8e4d9';
+    ctx.fillStyle = '#f3f5fc';
     ctx.textAlign = 'right';
-    ctx.fillText(formatMinutes(project.totals.minutes), cR - 78, mid);
-
-    ctx.fillStyle = '#64b6a4';
-    ctx.fillText(`${formatNumber(project.totals.prompts)} p`, cR - 8, mid);
+    if (providerB) {
+      ctx.fillStyle = '#a7bcff';
+      ctx.fillText(formatMinutes(project.minutesA), cL + 346, mid, 80);
+      ctx.fillStyle = '#7adecc';
+      ctx.fillText(formatMinutes(project.minutesB), cL + 442, mid, 80);
+    }
+    ctx.fillStyle = '#f3f5fc';
+    ctx.fillText(formatMinutes(project.totalMinutes), cR - (showTokens ? 276 : 148), mid, 94);
+    ctx.fillText(formatNumber(project.totalPrompts) + ' prompts', cR - (showTokens ? 140 : 12), mid, 126);
+    if (showTokens) ctx.fillText(formatTokens(project.totalTokens ?? 0) + ' tokens', cR - 12, mid, 120);
   });
 
   canvas.toBlob((blob) => {

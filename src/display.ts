@@ -101,3 +101,9 @@ export function buildScale(maxMinutes: number): { axisMax: number; ticks: number
   for (let i = 0; i <= count; i++) ticks.push(Math.round(i * stepHours * 60));
   return { axisMax: count * stepHours * 60, ticks };
 }
+
+export function duration(minutes: number): string {
+  if (minutes > 0 && minutes < 1) return '<1m';
+  const whole = Math.floor(minutes);
+  return whole < 60 ? whole + 'm' : formatNumber(Math.floor(whole / 60)) + 'h ' + whole % 60 + 'm';
+}
