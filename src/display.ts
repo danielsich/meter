@@ -47,7 +47,7 @@ export function formatTokens(value: number): string {
 export function formatGeneratedAt(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString('en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
@@ -57,14 +57,14 @@ export function formatGeneratedAt(iso: string): string {
 export function formatDate(seconds: number): string {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return 'not available';
-  return date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return date.toLocaleDateString('en-US', { dateStyle: 'medium' });
 }
 
 /** "YYYY-MM-DD" (UTC) → "Mon, Jul 6" for calendar tooltips. */
 export function formatDayLabel(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return dateStr;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -76,7 +76,7 @@ export function formatDayLabel(dateStr: string): string {
 export function shortDate(dateStr: string): string {
   const date = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return dateStr;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',

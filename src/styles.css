@@ -1654,3 +1654,42 @@ body.dragging .dropzone {
   .wk-share { max-width: 218px; }
 }
 .wk-share.empty svg { border:1.3rem solid var(--channel); border-radius:50%; }
+
+/* Optional Clockwork reports and the corresponding export switches. */
+#report-index { font-size: .9rem; }
+#report-index summary {
+  cursor: pointer;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+#report-index summary span { color: var(--muted); font: .78rem var(--mono); margin-left: .6rem; }
+#report-index p { color: var(--muted); margin: 0 0 1rem; max-width: 76ch; }
+#report-index p:last-child { margin-top: 1rem; }
+#report-index button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 7rem 9rem 1fr auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .8rem 0;
+  font: inherit;
+  color: var(--paper);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  cursor: pointer;
+}
+#report-index button:enabled:hover { background: var(--channel); }
+#report-index button:disabled { cursor: default; opacity: 1; }
+#report-index button span, #report-index button:disabled b { color: var(--muted); }
+#report-index code { white-space: nowrap; }
+#report-index code, #report-index b { font: .79rem var(--mono); color: var(--accent-hi); }
+@media (max-width: 760px) {
+  #report-index summary span { display: block; margin: .25rem 0 0; }
+  #report-index button { grid-template-columns: 1fr auto; gap: .25rem; }
+  #report-index button strong { grid-area: 1 / 1; }
+  #report-index button b { grid-area: 1 / 2; }
+  #report-index button span { grid-column: 1 / -1; }
+}
