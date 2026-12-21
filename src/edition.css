@@ -10,7 +10,7 @@
   --accent-hi: #152bbd;
   --accent-fill: #dce1fc;
   --accent-fill-2: #cbd4ff;
-  --patina: #c83914;
+  --patina: #b9300f;
   --model: #903e9b;
   --fresh: #167350;
   --red: #fa4522;
@@ -119,6 +119,7 @@ h1 { margin: 0 0 .45rem; font: bold clamp(2.6rem, 4.65vw, 5rem)/1 var(--display)
 .flow-total { font-weight: 600; border-bottom: 0 }
 #flow-help { padding-top: .55rem }
 .guide { gap: 1rem; margin-block: 1.8rem; padding: 1rem 1.3rem; background: var(--channel); font-size: .86rem }
+[data-usage] { scroll-margin-top: 8rem }
 .guide .cmd { margin:0 }
 .guide pre { font: .78rem var(--mono); border: 1px solid #c4c4bf; padding: .67rem 2.8rem .67rem .8rem; background: var(--ink) }
 .guide .cmd-copy { border:none }

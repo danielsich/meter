@@ -32,6 +32,14 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
+- **Inside this export** lists the seven optional Clockwork reports and
+  their CLI flags. It checks the full export for report data, including
+  measured zeros. Select an available report to view it with the current
+  filters. A comparison marks reports present in only one file.
+- Expanding a project keeps the selection in memory. **Copy link** explicitly
+  includes the project ID in the URL fragment. Opening the link requires
+  the matching data and removes the identifier from the address bar once found.
+
 - **Project flow** uses band thickness for time logged, prompts or tokens
   by project. Each interval spans the same number of UTC days, except the
   last one, which can be shorter. The graph uses up to 20 intervals and
