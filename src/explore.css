@@ -1,6 +1,5 @@
 #explore { margin-top:1.75rem; overflow-wrap:anywhere; }
-.ex-shell > summary { cursor:pointer; font-size:1.2rem; font-weight:600; }
-.ex-shell > summary span { color:var(--muted); font: .78rem var(--mono); margin-left:.5rem }
+.ex-shell > h2 span { color:var(--muted); font: .78rem var(--mono); margin-left:.5rem }
 .ex-layout { display:grid; grid-template-columns:172px minmax(0,1fr); margin-top:1rem; border:1px solid var(--line); background:var(--panel); border-radius:14px; }
 .ex-layout nav { display:flex; flex-direction:column; gap:3px; border-right:1px solid var(--line); padding:.75rem; }
 .ex-layout nav button { color:var(--muted); background:none; border:none; font:500 .84rem var(--display); padding:.65rem; cursor:pointer; text-align:left; border-radius:7px; }

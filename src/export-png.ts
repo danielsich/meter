@@ -46,7 +46,7 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
   ctx.scale(DPR, DPR);
 
   roundRect(ctx, 0, 0, W, H, 14);
-  ctx.fillStyle = '#151821';
+  ctx.fillStyle = '#0e1928';
   ctx.fill();
   ctx.strokeStyle = '#2a2e3b';
   ctx.lineWidth = 1;
@@ -60,10 +60,10 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
   ctx.fillStyle = '#f3f5fc';
   ctx.fillText('meter   /   ' + scope, cL, 30, 500);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#a7bcff';
+  ctx.fillStyle = '#ffd298';
   ctx.fillText(providerA, cR - (providerB ? 150 : 0), 30, 139);
   if (providerB) {
-    ctx.fillStyle = '#7adecc';
+    ctx.fillStyle = '#73d6ff';
     ctx.fillText(providerB, cR, 30, 139);
   }
 
@@ -98,7 +98,7 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
     const unit = cW / axisMax;
 
     roundRect(ctx, cL, y, cW, ROW_H, 9);
-    ctx.fillStyle = '#202430';
+    ctx.fillStyle = '#1a2a3d';
     ctx.fill();
     ctx.strokeStyle = '#2a2e3b';
     ctx.lineWidth = 1;
@@ -106,9 +106,9 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
 
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = '#819fff';
+    ctx.fillStyle = '#ffb456';
     ctx.fillRect(cL, y + ROW_H - 6, project.minutesA * unit, 6);
-    ctx.fillStyle = '#7adecc';
+    ctx.fillStyle = '#73d6ff';
     ctx.fillRect(cL + project.minutesA * unit, y + ROW_H - 6, project.minutesB * unit, 6);
     ctx.restore();
 
@@ -128,9 +128,9 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
     ctx.fillStyle = '#f3f5fc';
     ctx.textAlign = 'right';
     if (providerB) {
-      ctx.fillStyle = '#a7bcff';
+      ctx.fillStyle = '#ffd298';
       ctx.fillText(formatMinutes(project.minutesA), cL + 346, mid, 80);
-      ctx.fillStyle = '#7adecc';
+      ctx.fillStyle = '#73d6ff';
       ctx.fillText(formatMinutes(project.minutesB), cL + 442, mid, 80);
     }
     ctx.fillStyle = '#f3f5fc';

@@ -3,12 +3,12 @@ export { escapeHtml as esc } from './validate.ts';
 export { formatNumber as num, duration, shortDate, formatTokens } from './display.ts';
 
 export const palette = [
-  '#89aaff',
-  '#65d4b8',
-  '#fcb07b',
+  '#ffb456',
+  '#73d6ff',
+  '#8ad9a5',
   '#ce9dff',
   '#ffe395',
-  '#9bd7ff',
+  '#f98f79',
   '#f98bb9',
   '#a4bc79',
 ];

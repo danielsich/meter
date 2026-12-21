@@ -4,14 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <title>meter | Clockwork activity</title>
+    <title>meter | Clockwork skyline</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <div id="app">
       <header class="masthead">
         <div class="brand"><h1 class="mark"><img src="/favicon.svg" width="30" height="30" alt="">meter</h1><div id="meta" class="meta"></div></div>
+        <nav id="routes" aria-label="Dashboard">
+          <button data-page="skyline" aria-current="page">Skyline</button>
+          <button data-page="explore">Reports</button>
+          <button data-page="projects">Projects</button>
+          <button data-page="activity">Activity</button>
+          <button data-page="tokens">Tokens</button>
+        </nav>
         <div class="actions">
+          <button id="guide-toggle" type="button" aria-controls="howto" aria-expanded="false">How to export</button>
           <button id="reset" class="btn ghost" type="button" hidden>Sample data</button>
           <button id="load" class="btn" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Open export</button>
           <input
@@ -23,28 +31,71 @@
         </div>
       </header>
 
-      <div class="context">
-        <span>Your file stays on your device.</span>
-      </div>
+      <div class="notice" role="alert" id="error" hidden></div>
       <main>
         <div class="toolbar">
           <div id="range-bar" class="range-bar" role="group" aria-label="Date range"></div>
           <div id="provider-bar" class="range-bar provider-bar" role="group" aria-label="Assistant" hidden></div>
           <div id="session-bar"></div>
         </div>
-        <section class="overview">
-          <div class="summary">
-            <div id="readout" class="readout" aria-live="polite"></div>
-            <div class="recap-links">
-              <div id="recap-actions" class="actions"></div>
-              <button id="guide-toggle" type="button" aria-controls="howto" aria-expanded="false">Getting started</button>
+        <section id="skyline" data-view aria-label="Activity skyline">
+          <div class="atlas">
+            <div class="summary">
+              <div id="readout" class="readout" aria-live="polite"></div>
+              <div class="tower">
+                <div class="inspect"></div>
+                <div class="rank" hidden>
+                  <button value="-1" aria-label="Previous tower">‹</button>
+                  <span></span>
+                  <button value="1" aria-label="Next tower">›</button>
+                </div>
+              </div>
+            </div>
+            <div class="city">
+              <canvas tabindex="0" role="slider" aria-valuemin="1" aria-label="Select a tower by rank" aria-describedby="city-tip"></canvas>
+              <span class="pin" hidden></span>
+              <div class="measures" role="group" aria-label="Tower height"></div>
+              <div class="camera" role="group" aria-label="Camera">
+                <button value="out" title="Zoom out" aria-label="Zoom out">−</button>
+                <button value="in" title="Zoom in" aria-label="Zoom in">+</button>
+                <button value="turn" title="Rotate" aria-label="Rotate">↻</button>
+                <button value="reset" title="Reset camera" aria-label="Reset camera"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4"/></svg></button>
+              </div>
+            </div>
+            <div class="city-caption">
+              <span class="map-key"></span>
+              <span id="city-tip">Drag to rotate · Click a tower or use arrow keys</span>
             </div>
           </div>
-          <div id="cassette" aria-hidden="true" hidden>
-            <canvas width="1200" height="750"></canvas>
-          </div>
+          <div id="timeline"></div>
         </section>
-        <div id="howto" class="howto" hidden>
+        <section data-view id="explore" aria-label="Reports" hidden></section>
+        <section data-view id="projects" hidden>
+          <div class="section-head">
+            <h2>Projects</h2>
+            <button id="export" class="btn ghost" type="button">Export PNG</button>
+          </div>
+          <div id="meter" class="panel"></div>
+          <div id="usage"></div>
+        </section>
+        <section data-view id="activity" class="activity" hidden></section>
+        <section data-view id="tokens" class="tokens" hidden>
+          <h2>Token usage <span></span></h2>
+          <div id="token-usage" class="token-usage"></div>
+        </section>
+      </main>
+      <section class="file-note">
+        <div><h2>Open your Clockwork data</h2><p>Drop a JSON export here. Your file stays in this tab.</p></div>
+        <div class="cmd">
+          <code>clockwork both export --all &gt; clockwork-data.json</code>
+          <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy command">
+            <svg class="i-copy" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="13" height="13" x="9" y="9" rx="2"/><path d="M5 15H3V3h12v2"/></svg><span class="i-check">✓</span>
+          </button>
+        </div>
+        <div id="recap-actions" class="actions"></div>
+      </section>
+        <button type="button" class="mobile-guide" aria-expanded="false" aria-controls="howto">How to export</button>
+        <div id="howto" class="howto" hidden tabindex="-1">
           <div class="howto-body">
             <ol>
               <li>
@@ -73,22 +124,6 @@
             </ol>
           </div>
         </div>
-        <div id="timeline"></div>
-        <section id="explore" aria-label="Explore workflow"></section>
-        <div class="section-head">
-          <h2>Projects</h2>
-          <div class="actions">
-            <button id="export" class="btn ghost" type="button">Export PNG</button>
-          </div>
-        </div>
-        <div id="meter" class="panel"></div>
-        <div id="usage"></div>
-        <section id="activity" class="activity"></section>
-        <details class="tokens" open hidden>
-          <summary>Token usage <span></span></summary>
-          <div id="token-usage" class="token-usage"></div>
-        </details>
-      </main>
       <footer class="site-footer">
         <span>© 2026 Daniel Sich</span>
         <a href="https://github.com/danielsich/meter">Source</a>

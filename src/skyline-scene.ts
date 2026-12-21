@@ -1,0 +1,177 @@
+import type { Buildings } from './skyline-data';
+
+type Point = { x: number; y: number };
+type Hit = { x: number; y: number; index: number; path: Path2D };
+
+const amber = ['#ff9b38','#ffc170','#ffe2ab','#fff6da'];
+const ice = ['#33a2e8','#5bcaff','#adf6ff','#ebffff'];
+
+function random(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+/**
+ * Orthographic camera. All plots occupy disjoint, axis-aligned footprints,
+ * so depth sorting lot centres before drawing their faces gives correct occlusion.
+ * Use canvas paths so the same projection can hit-test and run without a GPU.
+ */
+export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle: number, zoom: number, active: number) {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const small = w < 580;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  ctx.scale(ratio, ratio);
+  const hits: Hit[] = [];
+  if (!buildings.length || !w || !h) return hits;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const pitch = small ? .37 : .31;
+  const depth = (x: number, z: number) => x * sin + z * cos;
+  const lateral = (x: number, z: number) => x * cos - z * sin;
+  const sorted = buildings.map(b => ({ ...b, d: depth(b.x, b.z) })).sort((a,b) => a.d - b.d);
+  const extent = Math.max(2.5, ...sorted.map(b => Math.abs(lateral(b.x, b.z)) + .65));
+  const front = Math.max(1.7, sorted.at(-1)!.d + .9);
+  const scale = zoom * Math.min(w * .45 / extent, h * .33 / (front * pitch), small ? 48 : 72);
+  const height = zoom * Math.min(h * .5, scale / zoom * 8);
+  const base = h * .53 + (height - front * scale * pitch) * .5 / zoom;
+  const project = (x: number, z: number, y = 0): Point =>
+    ({ x: w / 2 + lateral(x,z) * scale, y: base + depth(x,z) * scale * pitch - y });
+  function face(points: Point[], fill?: string | CanvasGradient, stroke?: string, width = 1) {
+    const path = new Path2D();
+    points.forEach(p => path.lineTo(p.x,p.y));
+    if (fill) {
+      path.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill(path);
+    }
+    if (stroke) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = stroke;
+      ctx.stroke(path);
+    }
+    return path;
+  }
+  function glow(p: Point, radius: number, color: string) {
+    const halo = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,radius);
+    halo.addColorStop(0, color);
+    halo.addColorStop(1, color.slice(0,7) + '00');
+    ctx.fillStyle = halo;
+    ctx.fillRect(p.x-radius,p.y-radius,radius*2,radius*2);
+  }
+
+  // The street pattern continues into the fog around the data.
+  const traffic = random(1289);
+  const reach = 25;
+  for (let n = -17; n <= 17; n++) {
+    const street = n + .5 + Math.floor((n+1)/3) * .34;
+    const avenue = (n-1)%3 === 0;
+    for (const invert of [true,false]) {
+      const at = (u: number, v = 0) => invert ? project(street+v,u) : project(u,street+v);
+      face([at(-reach),at(reach)], undefined, '#549ad042', .75);
+      if (!avenue) continue;
+      face([at(-reach,.31),at(reach,.31)],undefined,'#71b5e04d', .8);
+      face([at(-reach,.16),at(reach,.16)],undefined,'#4e8db321', scale*.15);
+      for (let i = 0; i < 95; i++) {
+        const d = (traffic()-.5)*30;
+        const lane = traffic() > .5 ? .08 : .22;
+        const p = at(d,lane);
+        const color = lane === .08 ? '#ff8b38' : '#97d5ff';
+        glow(p,scale*.26,color+'40');
+        face([p,at(d+.04+traffic()*.22,lane)],undefined,color+'c9',1.25);
+      }
+    }
+  }
+
+  // Fade street lights well before the edge of the viewport, keeping
+  // buildings and their picking outlines independent from the haze.
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.translate(w/2,h/2);
+  ctx.scale(w/2,h/2);
+  const fade = ctx.createRadialGradient(0,0,.42,0,0,1);
+  fade.addColorStop(0,'black');
+  fade.addColorStop(1,'transparent');
+  ctx.fillStyle = fade;
+  ctx.fillRect(-1,-1,2,2);
+  ctx.restore();
+
+  for (const b of sorted) {
+    const rng = random(311*b.index + 6);
+    const chosen = b.index === active;
+    const palette = b.info.provider === 'codex' ? ice : amber;
+    const floors = Math.max(2,b.fraction * height);
+    const half = .32 + rng() * .106;
+    const pos = project(b.x,b.z);
+    const diamond = (r: number, y: number) =>
+      [[-r,-r],[-r,r],[r,r],[r,-r]].map(([x,z]) => project(b.x+x,b.z+z,y));
+    face(diamond(.486,0),'#1c344b','#5782a09e',.7);
+    face(diamond(.46,1),'#081224','#000614',1.4);
+    glow(pos,scale*.9,palette[0]+'50');
+
+    function block(r: number, low: number, high: number, windows: boolean) {
+      const bottom = diamond(r,low), top = diamond(r,high);
+      for (let i = 0; i < 4; i++) {
+        const next = (i+1)%4;
+        const p = top[i], q = top[next];
+        if (p.x >= q.x) continue;
+        const light = i%2 === 1;
+        const tint = ctx.createLinearGradient(0,p.y,0,bottom[i].y);
+        tint.addColorStop(0,light ? '#364968' : '#1f304e');
+        tint.addColorStop(.24,light ? '#192b43' : '#0a182f');
+        tint.addColorStop(1,light ? '#071221' : '#030c19');
+        face([p,q,bottom[next],bottom[i]],tint,'#769fbe65',.7);
+        const width = q.x-p.x;
+        if (windows && width > 1) {
+          ctx.save();
+          ctx.transform(1,(q.y-p.y)/width,0,1,p.x,p.y);
+          const cols = Math.max(1,Math.round(r*scale*.41));
+          const cell = width / cols;
+          const spacing = Math.max(2.5,scale*.096);
+          const density = .25+rng()*.5;
+          for (let y = 2; y < high-low-spacing; y += spacing) {
+            const row = rng();
+            for (let col = 0; col < cols; col++) {
+              const lit = row < .72 && rng() < density;
+              ctx.fillStyle = lit ? palette[Math.floor(rng()*3.24)] : '#41618647';
+              ctx.fillRect((col+.18)*cell,y,cell*.65,spacing*.52);
+            }
+          }
+          ctx.fillStyle = palette[1];
+          ctx.fillRect(.75,.4,width-1.5,1.4);
+          ctx.restore();
+        }
+      }
+      face(top,'#455c73',chosen ? '#ffffff' : palette[2],chosen ? 1.6 : .85);
+      face(diamond(r*.76,high),'#192b41');
+    }
+    block(half,1,floors,true);
+    if (b.fraction > .25) block(half*.48,floors,floors+scale*.1,false);
+    const roof = project(b.x,b.z,floors);
+    glow(roof,scale*.87,palette[0]+(chosen?'cc':'52'));
+    if (b.fraction > .55 && rng() > .4) {
+      const tip = project(b.x,b.z,floors+scale*.62);
+      face([roof,tip],undefined,'#90a0ad',1);
+      glow(tip,6,'#ff5539');
+      ctx.fillStyle = '#ffdbbf';
+      ctx.fillRect(tip.x-1,tip.y-1,2,2);
+    }
+    const outline = new Path2D();
+    const top = diamond(half,floors);
+    const bottom = diamond(half,1);
+    const left = top.findIndex(p => p.x === Math.min(...top.map(c=>c.x)));
+    const back = top.findIndex(p => p.y === Math.min(...top.map(c=>c.y)));
+    for (const p of [top[left],top[back],top[(left+2)%4],bottom[(left+2)%4],bottom[(back+2)%4],bottom[left]]) outline.lineTo(p.x,p.y);
+    outline.closePath();
+    if (chosen) {
+      ctx.strokeStyle = '#ffffffdf';
+      ctx.lineWidth = 1.5;
+      ctx.stroke(outline);
+    }
+    hits.unshift({ ...roof,path:outline,index:b.index });
+  }
+  return hits;
+}

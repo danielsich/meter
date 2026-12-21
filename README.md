@@ -5,7 +5,15 @@
 [![Live](https://img.shields.io/badge/live-meter.danielsich.com-blue)](https://meter.danielsich.com)
 
 A static dashboard for the [clockwork CLI](https://github.com/danielsich/clockwork).
-It displays clockwork exports in a Vite and TypeScript frontend.
+The Skyline edition maps coding activity to a three-dimensional city in the browser.
+Generate the data with Clockwork 0.6.0 or later.
+
+```bash
+clockwork both export --all > clockwork-data.json
+```
+
+Choose **Open export** or drop the file on the page. The built-in example uses
+synthetic projects. All filters apply across the five dashboard pages.
 GitHub Actions deploys the compiled site to GitHub Pages. This repository does
 not contain the clockwork CLI itself.
 
@@ -28,9 +36,19 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
-- **Explore** has ten core views and five optional views. Choose a view below the timeline or collapse
-  the section to go straight to Projects. It follows the main date, assistant
-  and session filters. When comparing two files, select either file or both.
+- **Skyline** opens with one tower per project, assistant and UTC day. When
+  daily records are unavailable, towers represent project totals by assistant.
+  Amber windows indicate Claude and blue windows indicate Codex. The height of
+  the main building encodes logged minutes, prompts, tokens, tool calls or
+  recorded file edits, scaled to the current maximum with a two-pixel minimum.
+  Roof details and street lights are decorative. The map shows up to 192
+  positive measurements, highest first. All records still count in the totals.
+  Drag to rotate, use the camera buttons to zoom and select a tower to inspect
+  its numbers. Step through ranks with the arrows. With the city focused,
+  Home or Escape resets the view, End selects the last tower and Enter opens
+  the matching project. You can also click the selected project name.
+- **Reports** groups ten core views and five optional views by subject.
+  It follows the main date, assistant and session filters. When comparing two files, select either file or both.
   The sample includes both activity and human prompt timestamps.
 - **Multitrack** opens on the busiest local day by record count. Use the
   calendar to jump to the latest or busiest day. The arrows skip inactive
@@ -150,10 +168,10 @@ and never uploads it. The deployed site has no way to publish personal data.
 - Load any `clockwork/v1`, `clockwork/v2`, or `clockwork/v3` file with the file picker or by dragging it onto the
   page. The file stays in your browser.
 
-The charts use CSS and inline SVG. Scrub the timeline with a pointer or the
-arrow keys to read a date and duration. The cassette uses a locally bundled,
-lazy-loaded Three.js scene on WebGL 2 devices and a flat canvas preview elsewhere. If an export omits a field, meter hides the affected view and
-explains what data it needs.
+The city uses an orthographic 3D projection on Canvas, including on devices
+without WebGL. Charts use CSS, Canvas and inline SVG. Scrub the timeline with a
+pointer or the arrow keys to read a UTC date and duration. Missing data can
+hide optional views or show a note explaining what to export.
 
 ## Load your own export
 
@@ -290,11 +308,15 @@ meter/
 ├─ public/
 │  ├─ privacy.html           # GDPR Art. 13 privacy notice
 │  ├─ imprint.html           # § 18(1) MStV / § 5 DDG imprint
-│  ├─ licenses.html          # Three.js and font licences
+│  ├─ licenses.html          # self-hosted font licences
 │  ├─ fonts/                 # self-hosted Space Grotesk + JetBrains Mono
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
+│  ├─ skyline-data.ts        # tower metrics, rank and plot layout
+│  ├─ skyline-scene.ts       # orthographic projection and hit testing
+│  ├─ skyline.ts             # city controls, inspector and camera
+│  ├─ city.css               # skyline layout and dashboard navigation
 │  ├─ explore.ts             # workflow view selection and availability
 │  ├─ explore-data.ts        # track intervals, transitions and metrics
 │  ├─ explore-events.ts      # day replay, prompt gaps and ribbon diagrams

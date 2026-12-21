@@ -5,7 +5,7 @@ import { escapeHtml } from './validate';
 import { mountZoom } from './token-zoom';
 
 type Group = 'models' | 'providers';
-const palette = ['var(--accent)', 'var(--patina)', '#c09afa', '#f0b575', '#ed88ad', '#77c9ea'];
+const palette = ['var(--accent)', 'var(--patina)', '#c09afa', '#8ad9a5', '#ed88ad', '#77c9ea'];
 
 function label(key: string | null, group: Group): string {
   if (key === null) return 'Unattributed';

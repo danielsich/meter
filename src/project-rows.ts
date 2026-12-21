@@ -53,7 +53,11 @@ export function projectChart(data: ClockworkExport, compare: ClockworkExport | n
       totalMinutes: project.totals.minutes,
       totalPrompts: project.totals.prompts,
       totalTokens: project.tokens?.total,
-      tracks: [first, second].filter((p): p is ClockworkProject => !!p),
+      tracks: [first, second].flatMap((p, index) => {
+        if (!p) return [];
+        const provider = index === 0 ? data.provider : compare?.provider;
+        return [p.provider ? p : { ...p, provider }];
+      }),
       project,
     };
   }).sort((a, b) => b.totalMinutes - a.totalMinutes);

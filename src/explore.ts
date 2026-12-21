@@ -8,6 +8,12 @@ import { note, select } from './explore-ui';
 import { reports, retryView } from './explore-reports';
 import { reportKeys } from './report-data';
 
+const groups = [
+  ['Sessions', [0,1,2,7]],
+  ['Usage', [4,5,6,8]],
+  ['Diagnostics', [10,11,12,13,14]],
+  ['Compare', [3,9]],
+] as const;
 const views = [
   ['Multitrack', 'Replay a day'],
   ['Autonomy', 'Between your prompts'],
@@ -45,11 +51,16 @@ export function renderExplorer(
     );
   const previous = visible.includes(active) ? active : 0;
   const file = host.querySelector<HTMLSelectElement>('.ex-heading select')?.selectedIndex ?? 0;
-  const closed = host.querySelector('details')?.open === false;
-  host.innerHTML = `<details class="ex-shell" ${closed ? '' : 'open'}><summary>Explore <span>${visible.length} views</span></summary>
-    <div class="ex-layout"><nav aria-label="Workflow views">${visible.map((i) => `<button type="button" value="${i}">${views[i][0]}</button>`).join('')}</nav>
+  host.innerHTML = `<div class="ex-shell"><h2>Reports <span>${visible.length} views</span></h2>
+    <div class="ex-layout"><nav aria-label="Workflow views">${groups.map(([group, indices]) => {
+      const buttons = indices.filter(i => visible.includes(i));
+      return buttons.length ? `<div><strong>${group}</strong>${buttons.map(i =>
+        `<button type="button" value="${i}">${views[i][0]}</button>`).join('')}</div>` : '';
+    }).join('')}</nav>
     <div class="ex-panel"><div class="ex-controls ex-heading"><h3></h3>${files.length > 1 ? select('File', ['Both', ...files.map((f) => f.provider)], file) : ''}</div>
-    <div class="ex-chart"></div></div></div></details>`;
+    <div class="ex-chart"></div></div></div>
+    ${visible.length < views.length ? '<p class="hint">Use Clockwork 0.6 or later with <code>--all</code> for file edits, context, latency, subagents and tool retries where reported.</p>' : ''}
+    </div>`;
   const chart = host.querySelector<HTMLElement>('.ex-chart')!;
   const buttons = host.querySelectorAll<HTMLButtonElement>('nav button');
   const picker = host.querySelector('select');

@@ -311,7 +311,7 @@ export function renderTokenUsage(
 ): void {
   if (!container) return;
 
-  const total = container.closest('details')?.querySelector('summary span');
+  const total = container.closest('.tokens')?.querySelector('h2 span');
   if (total) total.textContent = '';
   const files = compare ? [data, compare] : [data];
   const usage = sumTokenUsage(files.map(file => file.totals.tokens));
