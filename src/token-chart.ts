@@ -2,10 +2,10 @@ import type { ClockworkExport, TokenUsage } from './clockwork';
 import { formatModel, formatNumber, formatTokens, shortDate, tokenAxis } from './display';
 import { modelProvider, ordinalToDateStr, tokenDays, tokenWindow, type TokenPeriod } from './stats';
 import { escapeHtml } from './validate';
+import { palette } from './explore-ui';
 import { mountZoom } from './token-zoom';
 
 type Group = 'models' | 'providers';
-const palette = ['var(--accent)', 'var(--patina)', '#c09afa', '#f0b575', '#ed88ad', '#77c9ea'];
 
 function label(key: string | null, group: Group): string {
   if (key === null) return 'Unattributed';
@@ -24,7 +24,7 @@ function seriesFor(period: TokenPeriod, group: Group) {
       const base = provider === 'claude' ? 0 : provider === 'codex' ? 1 : -1;
       const index = base >= 0 && !used.has(base) ? base : extra++;
       used.add(index);
-      const color = key === null ? 'var(--muted)' : palette[index] ?? `hsl(${index * 137.5} 65% 70%)`;
+      const color = key === null ? 'var(--muted)' : palette[index] ?? `hsl(${index * 137.5} 65% 38%)`;
       return { key, color, name: label(key, group) };
     });
 }

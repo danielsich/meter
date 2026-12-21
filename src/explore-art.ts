@@ -9,14 +9,14 @@ const point = (i: number, n: number, r: number) =>
   [r * Math.sin((tau * i) / n), -r * Math.cos((tau * i) / n)] as const;
 function poster(pen: Pen, title: string, subtitle: string) {
   pen.setTransform(2, 0, 0, 2, 0, 0);
-  pen.fillStyle = '#10131d';
+  pen.fillStyle = '#f7f7f3';
   pen.fillRect(0, 0, 640, 700);
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
-  pen.fillStyle = '#a7bcff';
+  pen.fillStyle = '#3835b6';
   pen.font = '500 14px "JetBrains Mono", monospace';
   pen.fillText('M E T E R    /    ' + title.toUpperCase(), 320, 33, 600);
-  pen.fillStyle = '#e5ebff';
+  pen.fillStyle = '#1b1b19';
   pen.fillText(subtitle, 320, 668, 594);
   pen.translate(320, 345);
 }
@@ -97,11 +97,11 @@ export function records(host: HTMLElement, projects: Project[]) {
     const step = 194 / count;
     for (let i = 0; i < 24; i++) {
       const [x, y] = point(i, 24, 280);
-      c.fillStyle = i % 3 ? '#acb8d5' : '#e5ebff';
+      c.fillStyle = i % 3 ? '#656660' : '#1b1b19';
       c.font = (i % 3 ? '13' : '18') + 'px "JetBrains Mono", monospace';
       c.fillText(String(i).padStart(2, '0'), x, y);
       const [sx, sy] = point(i, 24, 252);
-      c.strokeStyle = '#343b50';
+      c.strokeStyle = '#d1d2cd';
       c.lineWidth = 1;
       c.beginPath();
       c.moveTo(sx * 0.26, sy * 0.26);
@@ -109,14 +109,14 @@ export function records(host: HTMLElement, projects: Project[]) {
       c.stroke();
     }
     for (let i = 0; i < Math.min(96, count); i++)
-      ring(c, 59 + ((i + 0.5) * 194) / Math.min(96, count), '#293348', mode === 0 ? 2 : 1);
+      ring(c, 59 + ((i + 0.5) * 194) / Math.min(96, count), '#dbdcd7', mode === 0 ? 2 : 1);
     if (mode === 1) {
       c.beginPath();
       for (let j = 0; j <= Math.min(days, 366) * 100; j++) {
         const f = j / (Math.min(days, 366) * 100);
         c.lineTo(...point(f * days, 1, 59 + 194 * f));
       }
-      c.strokeStyle = '#415171';
+      c.strokeStyle = '#bbbcb7';
       c.stroke();
     }
     if (mode === 2 || mode === 4) {
@@ -153,10 +153,10 @@ export function records(host: HTMLElement, projects: Project[]) {
           c.fill();
         } else ring(c, r, c.fillStyle, Math.max(1.3, Math.min(8, step * 0.76)), t, t + 0.012);
       }
-    ring(c, 256, '#7385b3', 1.5);
-    ring(c, 47, '#94acff', 9);
-    ring(c, 31, '#6ed2b7', 4);
-    ring(c, 12, '#eff3ff', 5);
+    ring(c, 256, '#777872', 1.5);
+    ring(c, 47, '#4746df', 9);
+    ring(c, 31, '#007f6d', 4);
+    ring(c, 12, '#1b1b19', 5);
   }
   choice.onchange = paint;
   host.querySelector('button')!.onclick = () => saveCanvas(canvas, 'record');
@@ -190,7 +190,7 @@ function radar(canvas: HTMLCanvasElement, rows: Measures[], labels: string[]) {
   for (let j = 1; j <= 4; j++)
     polygon(
       indices.map(() => j * 42),
-      '#39445d',
+      '#cccdc8',
     );
   indices.forEach((idx, j) => {
     c.beginPath();
@@ -198,7 +198,7 @@ function radar(canvas: HTMLCanvasElement, rows: Measures[], labels: string[]) {
     c.lineTo(...point(j, n, 168));
     c.stroke();
     const [x, y] = point(j, n, 230);
-    c.fillStyle = '#e0e6f7';
+    c.fillStyle = '#1b1b19';
     c.font = '19px "Space Grotesk",sans-serif';
     const words = rows[0][idx].label.split(' ');
     c.fillText(words[0], x, y - 11, 120);

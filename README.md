@@ -28,8 +28,20 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
-- **Explore** has ten core views and five optional views. Choose a view below the timeline or collapse
-  the section to go straight to Projects. It follows the main date, assistant
+- **Overview** turns your export into a 3D activity ring. Follow the colors
+  clockwise along the UTC timeline. Each sector represents a day, or a block
+  of weeks when the history exceeds 90 days. The height above the base
+  represents time logged, prompts or tokens. Gray sectors have zero activity
+  for that measure. Select a sector to lift it and read the value. Drag left
+  or right to rotate the ring, or focus it and use the arrow keys. Escape
+  restores the camera. The timeline also accepts touch or arrow keys and
+  Escape returns to the peak. The ring requires daily data. Tokens are only
+  selectable when measured on every reported day.
+- Use the top navigation to switch between **Overview**, **Projects**,
+  **Activity**, **Tokens** and **Explore**. The project list also includes
+  the overall tool and skill rankings. The overview shortcuts open these
+  sections directly.
+- **Explore** has ten core views and five optional views. It follows the main date, assistant
   and session filters. When comparing two files, select either file or both.
   The sample includes both activity and human prompt timestamps.
 - **Multitrack** opens on the busiest local day by record count. Use the
@@ -150,10 +162,10 @@ and never uploads it. The deployed site has no way to publish personal data.
 - Load any `clockwork/v1`, `clockwork/v2`, or `clockwork/v3` file with the file picker or by dragging it onto the
   page. The file stays in your browser.
 
-The charts use CSS and inline SVG. Scrub the timeline with a pointer or the
-arrow keys to read a date and duration. The cassette uses a locally bundled,
-lazy-loaded Three.js scene on WebGL 2 devices and a flat canvas preview elsewhere. If an export omits a field, meter hides the affected view and
-explains what data it needs.
+The charts use CSS, inline SVG and Canvas. The activity ring projects
+extruded sectors onto Canvas using orthographic geometry. It redraws on
+interaction and works without WebGL. If an export omits a field, meter
+hides the affected view or explains what data it needs.
 
 ## Load your own export
 
@@ -290,11 +302,14 @@ meter/
 ├─ public/
 │  ├─ privacy.html           # GDPR Art. 13 privacy notice
 │  ├─ imprint.html           # § 18(1) MStV / § 5 DDG imprint
-│  ├─ licenses.html          # Three.js and font licences
+│  ├─ licenses.html          # Vite and font licences
 │  ├─ fonts/                 # self-hosted Space Grotesk + JetBrains Mono
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
+│  ├─ gallery.ts             # activity ring and synchronized timeline
+│  ├─ gallery-data.ts        # date bucketing and completeness checks
+│  ├─ ring.ts                # orthographic renderer and picking
 │  ├─ explore.ts             # workflow view selection and availability
 │  ├─ explore-data.ts        # track intervals, transitions and metrics
 │  ├─ explore-events.ts      # day replay, prompt gaps and ribbon diagrams

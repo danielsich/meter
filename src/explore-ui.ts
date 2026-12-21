@@ -3,14 +3,14 @@ export { escapeHtml as esc } from './validate.ts';
 export { formatNumber as num, duration, shortDate, formatTokens } from './display.ts';
 
 export const palette = [
-  '#89aaff',
-  '#65d4b8',
-  '#fcb07b',
-  '#ce9dff',
-  '#ffe395',
-  '#9bd7ff',
-  '#f98bb9',
-  '#a4bc79',
+  '#4746df',
+  '#007f6d',
+  '#bd481f',
+  '#8c3cc8',
+  '#956312',
+  '#196d9f',
+  '#b73782',
+  '#4d7210',
 ];
 export const tint = (name: string) => palette[name === 'Codex' ? 1 : 0];
 export const note = (s: string) => '<p class="ex-note">' + escapeHtml(s) + '</p>';

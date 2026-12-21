@@ -68,8 +68,8 @@ function contributionHTML(data: ClockworkExport, period: DateFilter | null): str
   const last = days[days.length - 1].dateStr;
   const years = first.slice(0, 4) !== last.slice(0, 4);
   const label = (date: string) => shortDate(date) + (years ? ', ' + date.slice(0, 4) : '');
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
-  const month = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
   let axis = `<span>${escapeHtml(label(first))}</span><span>${escapeHtml(label(last))}</span>`;
   if (strip) {
     axis = days.map(d => `<span>${weekday.format(new Date(d.dateStr + 'T00:00:00Z'))}</span>`).join('');

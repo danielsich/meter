@@ -1,7 +1,7 @@
-import './styles.css';
 import { renderExplorer } from './explore';
+import './styles.css';
 import { usageHTML } from './usage-view';
-import { updateCassette, seekCassette } from './cassette';
+import { renderGallery } from './gallery';
 import { renderRecapActions } from './recap-view';
 import {
   renderActivity,
@@ -11,16 +11,12 @@ import {
 import type { ClockworkExport } from './clockwork';
 import {
   formatGeneratedAt,
-  formatMinutes,
-  formatNumber,
 } from './display';
 export { formatMinutes } from './display';
 import { projectChart } from './project-rows';
 import { exportMeterPNG } from './export-png';
 import { initProjectDeepLink, renderProjects } from './projects';
 import {
-  trendBuckets,
-  ordinal,
   filterByMinSession,
   filterByProvider,
   filterExport,
@@ -47,6 +43,7 @@ const el = (id: string) => document.getElementById(id);
 /** Where the currently displayed data came from. */
 type Source = { kind: 'published' } | { kind: 'upload'; filename: string };
 
+let generation = 0;
 let _rawData: ClockworkExport | null = null;
 let _compareData: ClockworkExport | null = null;
 let _currentSource: Source | null = null;
@@ -216,7 +213,7 @@ function rerender(data: ClockworkExport): void {
   renderRangeBar(data);
   renderSessionBar(data);
   const chart = projectChart(view, compareView, mergeByPath);
-  renderReadout(view, chart.rows.length, compareView);
+  clear('error');
   renderTokenUsage(el('token-usage'), view, compareView, _minSession > 0);
   const activity = applyAllFilters(activitySource);
   const usage = el('usage')!;
@@ -236,10 +233,7 @@ function rerender(data: ClockworkExport): void {
   if (_compareData && compareView) recaps.push({ view: compareView, source: _compareData });
   renderRecapActions(recaps, _currentSource?.kind === 'published' || isSample(data), _activePreset, _minSession);
   updateActivity(activitySource);
-  clear('timeline');
-  const duration = view.totals.minutes + (compareView?.totals.minutes ?? 0);
-  updateCassette(duration, _activePreset);
-  if (!_compareData) renderTrend(activity);
+  renderGallery(files, _activePreset, chart.rows.length);
   document.querySelector('.tokens')?.removeAttribute('hidden');
   renderProjects(el('meter'), chart);
   const download = document.querySelector<HTMLButtonElement>('#export')!;
@@ -250,7 +244,9 @@ function rerender(data: ClockworkExport): void {
     _minSession ? _minSession + 'm+ sessions' : '',
   ].filter(Boolean).join(' · ');
   download.onclick = () => exportMeterPNG(chart, scope);
+  const linked = new URLSearchParams(location.hash.slice(1)).has('project');
   initProjectDeepLink();
+  if (linked && !new URLSearchParams(location.hash.slice(1)).has('project')) visit('projects');
 }
 
 function clear(...ids: string[]): void {
@@ -260,15 +256,24 @@ function clear(...ids: string[]): void {
   }
 }
 
-function renderError(headline: string, detail: string): void {
-  updateCassette(0, 'all');
-  clear('timeline');
-  clear('explore', 'usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
+function clearDashboard() {
+  document.querySelector<HTMLDialogElement>('#recap')?.close();
+  document.querySelectorAll<HTMLElement>('.ex-popup').forEach(popup => popup.hidePopover());
+  el('export')!.onclick = null;
+  el('meta')!.title = '';
+  clear('error');
+  clear('stage', 'timeline', 'meter', 'explore', 'usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
   document.querySelector('.section-head')?.setAttribute('hidden', '');
   document.querySelector('.tokens')?.setAttribute('hidden', '');
-  const meter = el('meter');
-  if (!meter) return;
-  meter.innerHTML = `
+  _rawData = _compareData = _currentSource = null;
+  const total = document.querySelector('.tokens summary span');
+  if (total) total.textContent = '';
+}
+
+function renderError(headline: string, detail: string): void {
+  clearDashboard();
+  const error = el('error')!;
+  error.innerHTML = `
     <div class="notice">
       <p class="notice-head">${escapeHtml(headline)}</p>
       <p class="notice-detail">${escapeHtml(detail)}</p>
@@ -278,6 +283,7 @@ function renderError(headline: string, detail: string): void {
 function renderMeta(data: ClockworkExport, source: Source, compare?: ClockworkExport | null): void {
   const meta = el('meta');
   if (!meta) return;
+  meta.title = 'Updated ' + formatGeneratedAt(data.generated_at) + ' (local time)';
   const sample = source.kind === 'published' || isSample(data);
   const src =
     !sample && source.kind === 'upload'
@@ -288,92 +294,24 @@ function renderMeta(data: ClockworkExport, source: Source, compare?: ClockworkEx
     : `<span class="chip">${sample ? 'Sample data' : escapeHtml(data.provider)}</span>`;
   meta.innerHTML = `
     ${providerChips}
-    <span class="gen">updated ${escapeHtml(formatGeneratedAt(data.generated_at))}</span>
     ${src}`;
 }
 
-function renderReadout(data: ClockworkExport, projects: number, compare?: ClockworkExport | null): void {
-  const readout = el('readout');
-  if (!readout) return;
-  const t = data.totals;
-  const c = compare?.totals;
-  const minutes  = t.minutes  + (c?.minutes  ?? 0);
-  const prompts  = t.prompts  + (c?.prompts  ?? 0);
-  const sessions = t.sessions + (c?.sessions ?? 0);
-  readout.innerHTML = `
-    <div class="total">
-      <span class="total-label">Time logged</span>
-      <span class="total-value">${formatMinutes(minutes).replace(/([hm])/g, '<small>$1</small>')}</span>
-    </div>
-    <dl class="secondary">
-      <div class="metric">
-        <dt>Prompts</dt><dd>${formatNumber(prompts)}</dd>
-      </div>
-      <div class="metric">
-        <dt>Sessions</dt><dd>${formatNumber(sessions)}</dd>
-      </div>
-      <div class="metric">
-        <dt>Projects</dt><dd>${formatNumber(projects)}</dd>
-      </div>
-    </dl>`;
-}
-
-/** Show a bounded UTC timeline even when an export spans years. */
-function renderTrend(data: ClockworkExport): void {
-  const buckets = trendBuckets(data, _activePreset);
-  const peak = Math.max(0, ...buckets.map(bucket => bucket.minutes));
-  if (!peak) return;
-  const { first, last } = buckets[0];
-  const step = ordinal(last) - ordinal(first) + 1;
-  const period = step === 1 ? 'Daily' : step === 7 ? 'Weekly' : `Every ${step / 7} weeks`;
-  const range = (from: string, to: string) => from === to ? from : `${from} – ${to}`;
-  const caption = _activePreset === 'all'
-    ? `${range(first, buckets[buckets.length - 1].last)} · ${period}`
-    : `Last ${buckets.length} days`;
-  const timeline = el('timeline')!;
-  const bars = buckets.map(({ minutes }) =>
-    `<span style="height:${100 * minutes / peak}%"></span>`,
-  ).join('');
-  timeline.innerHTML = `
-    <figure class="trend">
-      <figcaption><span>${caption} · UTC</span><strong></strong></figcaption>
-      <div>${bars}
-        <input type="range" min="0" max="${buckets.length - 1}" aria-label="Time logged by date">
-      </div>
-    </figure>`;
-
-  const slider = timeline.querySelector('input')!;
-  slider.style.setProperty('--bucket', (100 / buckets.length) + '%');
-  const reading = timeline.querySelector('strong')!;
-  const columns = timeline.querySelectorAll('.trend div span');
-  let selected = buckets.findIndex(bucket => bucket.minutes === peak);
-  function select(index: number, initial = false) {
-    columns[selected].classList.remove('selected');
-    selected = index;
-    columns[index].classList.add('selected');
-    const bucket = buckets[index];
-    const label = range(bucket.first, bucket.last) + ' · ' + formatMinutes(bucket.minutes);
-    slider.value = String(index);
-    slider.setAttribute('aria-valuetext', label);
-    reading.textContent = initial ? 'Peak ' + formatMinutes(peak) : label;
-    seekCassette((index + .5) / buckets.length, initial);
-  }
-  select(selected, true);
-  slider.oninput = () => select(slider.valueAsNumber);
-  slider.onfocus = () => select(selected);
-  slider.onpointermove = event => {
-    if (event.pointerType !== 'mouse' || event.buttons) return;
-    const rect = slider.getBoundingClientRect();
-    const i = Math.floor((event.clientX - rect.left) / rect.width * buckets.length);
-    if (i >= 0 && i < buckets.length) select(i);
-  };
+function visit(name: string) {
+  document.querySelectorAll<HTMLElement>('[data-section]').forEach(section => {
+    section.hidden = section.dataset.section !== name;
+  });
+  document.querySelectorAll<HTMLButtonElement>('.sections button').forEach(button => {
+    if (button.dataset.visit === name) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
 }
 
 /** Validate a parsed export and render it, or show a clear error. */
 function show(data: ClockworkExport, source: Source): void {
-  if (!isSchemaSupported(data.schema)) {
+  if (!isSchemaSupported(data?.schema)) {
     renderError(
-      `This file reports schema "${data.schema ?? '(missing)'}".`,
+      `This file reports schema "${data?.schema ?? '(missing)'}".`,
       `meter reads ${ACCEPTED_SCHEMAS_LABEL}. Re-export with a current clockwork build.`,
     );
     return;
@@ -403,10 +341,13 @@ function setResetVisible(visible: boolean): void {
 
 /** Load the data bundled with the deployed site. */
 async function loadPublished(): Promise<void> {
+  const ticket = ++generation;
+  clearDashboard();
   setResetVisible(false);
   try {
     // Base-path-aware fetch — critical for the /meter/ Pages subpath.
     const res = await fetch(`${import.meta.env.BASE_URL}clockwork-data.json`);
+    if (ticket !== generation) return;
     if (!res.ok) {
       renderError(
         `Could not load clockwork-data.json (HTTP ${res.status}).`,
@@ -414,8 +355,10 @@ async function loadPublished(): Promise<void> {
       );
       return;
     }
-    show((await res.json()) as ClockworkExport, { kind: 'published' });
+    const sample = await res.json();
+    if (ticket === generation) show(sample, { kind: 'published' });
   } catch (err) {
+    if (ticket !== generation) return;
     renderError(
       "clockwork-data.json couldn't be read.",
       `${err instanceof Error ? err.message : String(err)} Re-export it or load a .json above.`,
@@ -425,6 +368,8 @@ async function loadPublished(): Promise<void> {
 
 /** Read and render a file the visitor picked or dropped, entirely in-browser. */
 function loadFromFile(file: File): void {
+  const ticket = ++generation;
+  document.querySelector<HTMLDialogElement>('#recap')?.close();
   if (file.size > MAX_FILE_BYTES) {
     setResetVisible(true);
     renderError(
@@ -435,6 +380,7 @@ function loadFromFile(file: File): void {
   }
   const reader = new FileReader();
   reader.onload = () => {
+    if (ticket !== generation) return;
     setResetVisible(true);
     let data: ClockworkExport;
     try {
@@ -446,7 +392,7 @@ function loadFromFile(file: File): void {
       );
       return;
     }
-    if (!isSchemaSupported(data.schema)) {
+    if (!isSchemaSupported(data?.schema)) {
       // Let show() handle the schema error properly
       show(data, { kind: 'upload', filename: file.name });
       return;
@@ -477,6 +423,7 @@ function loadFromFile(file: File): void {
     }
   };
   reader.onerror = () => {
+    if (ticket !== generation) return;
     setResetVisible(true);
     renderError(`Couldn't read "${file.name}".`, 'Try loading the file again.');
   };
@@ -508,6 +455,10 @@ function wireControls(): void {
     const text = cmd.querySelector('code')?.textContent?.trim();
     const btn = cmd.querySelector<HTMLElement>('.cmd-copy');
     if (!text || !btn) return;
+    if (!navigator.clipboard) {
+      window.getSelection()?.selectAllChildren(cmd.querySelector('code')!);
+      return;
+    }
     navigator.clipboard
       .writeText(text)
       .then(() => {
@@ -515,9 +466,18 @@ function wireControls(): void {
         window.setTimeout(() => btn.classList.remove('copied'), 1600);
       })
       .catch(() => {
-        /* clipboard permission denied */
+        window.getSelection()?.selectAllChildren(cmd.querySelector('code')!);
       });
   };
+  document.addEventListener('click', event => {
+    const link = (event.target as Element).closest<HTMLButtonElement>('[data-visit]');
+    if (!link) return;
+    visit(link.dataset.visit!);
+    if (!link.closest('.sections')) {
+      document.querySelector<HTMLButtonElement>('.sections [aria-current]')!.focus();
+      window.scrollTo(0,0);
+    }
+  });
   const howto = el('howto')!;
   const guide = el('guide-toggle')!;
   guide.onclick = () => {
@@ -525,11 +485,11 @@ function wireControls(): void {
     guide.setAttribute('aria-expanded', String(!howto.hidden));
     if (!howto.hidden) howto.scrollIntoView({ block: 'nearest' });
   };
-  howto?.addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
     const cmd = (e.target as Element).closest('.cmd');
     if ((e.target as Element).closest('.cmd-copy') && cmd) copyCommand(cmd);
   });
-  howto?.addEventListener('dblclick', (e) => {
+  document.addEventListener('dblclick', (e) => {
     const cmd = (e.target as Element).closest('.cmd');
     if (cmd) copyCommand(cmd);
   });

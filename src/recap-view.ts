@@ -149,6 +149,21 @@ function openRecap(cards: RecapCard[], scope: string, file: ClockworkExport) {
   dialog.onclose = () => {
     stopSound();
     cancelAnimationFrame(frame);
+    // Drop references to the uploaded history, including labels and artwork.
+    for (const button of dialog.querySelectorAll<HTMLButtonElement>('button:not(#recap-close)')) button.onclick = null;
+    dialog.onkeydown = dialog.onclose = null;
+    canvas.onpointerdown = canvas.onpointerup = canvas.onlostpointercapture = null;
+    jump.onchange = jump.onpointerdown = null;
+    canvas.removeAttribute('aria-label');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    progress.removeAttribute('aria-label');
+    progress.replaceChildren();
+    track.replaceChildren();
+    jump.replaceChildren();
+    const sound = dialog.querySelector<HTMLButtonElement>('#recap-sound')!;
+    sound.replaceChildren();
+    sound.removeAttribute('aria-label');
+    sound.removeAttribute('title');
   };
   show(0);
   dialog.showModal();
@@ -162,9 +177,8 @@ export function renderRecapActions(files: { view: ClockworkExport; source: Clock
   const actions = document.getElementById('recap-actions')!;
   actions.replaceChildren();
   if (sample || files.every(({ source }) => isSample(source))) {
-    actions.innerHTML = `<button class="btn" type="button" disabled aria-describedby="unlock">Play recap</button>
-      <p id="unlock"><button type="button" class="open-personal">Open your own export</button> to play your recap.</p>`;
-    actions.querySelector<HTMLButtonElement>('.open-personal')!.onclick = () => document.getElementById('load')!.click();
+    actions.innerHTML = '<button type="button" class="btn">Open an export to play recap</button>';
+    actions.querySelector('button')!.onclick = () => document.getElementById('load')!.click();
     return;
   }
   for (const { view: file, source } of files) {
