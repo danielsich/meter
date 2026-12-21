@@ -216,7 +216,7 @@ function rerender(data: ClockworkExport): void {
   renderSessionBar(data);
   const chart = projectChart(view, compareView, mergeByPath);
   renderReadout(view, chart.rows.length, compareView);
-  renderTokenUsage(el('token-usage'), view, compareView);
+  renderTokenUsage(el('token-usage'), view, compareView, _minSession > 0);
   const activity = applyAllFilters(activitySource);
   const usage = el('usage')!;
   const files = _compareData && compareView ? [activity, compareView] : [activity];

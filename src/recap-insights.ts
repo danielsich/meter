@@ -1,6 +1,6 @@
 import type { ClockworkExport, ClockworkProject } from './clockwork';
 import type { RecapCard } from './recap';
-import { duration, formatNumber, formatTokens, shortDate } from './display.ts';
+import { duration, formatModel, formatNumber, formatTokens, shortDate } from './display.ts';
 import { ordinal, ordinalToDateStr, type DateFilter } from './stats.ts';
 
 export interface RecapHistory {
@@ -136,9 +136,9 @@ export function lineup(data: ClockworkExport): RecapCard | undefined {
     const prev = leader(before), next = leader(after);
     if (!prev || !next || prev[0] === next[0]) continue;
     const max = Math.max(prev[1], next[1]);
-    return { kind: 'lineup', title: 'Lineup change', value: next[0],
-      lines: ['took the token lead from ' + prev[0], 'Week of ' + dayLabel(day) + ' UTC'],
-      stats: [[prev[0], formatTokens(prev[1])], [next[0], formatTokens(next[1])]],
+    return { kind: 'lineup', title: 'Lineup change', value: formatModel(next[0]),
+      lines: ['took the token lead from ' + formatModel(prev[0]), 'Week of ' + dayLabel(day) + ' UTC'],
+      stats: [[formatModel(prev[0]), formatTokens(prev[1])], [formatModel(next[0]), formatTokens(next[1])]],
       bars: [prev[1], after.get(prev[0]) ?? 0, before?.get(next[0]) ?? 0, next[1]].map(n => n / max) };
   }
 }

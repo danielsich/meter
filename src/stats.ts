@@ -546,3 +546,104 @@ export function filterExport(
     totals: grandTotals(projects),
   };
 }
+
+/** The assistant a model belongs to, from its name; null when it can't be told. */
+export function modelProvider(model: string): 'claude' | 'codex' | null {
+  if (/claude|opus|sonnet|haiku|fable/i.test(model)) return 'claude';
+  if (/gpt|codex|^o\d/i.test(model)) return 'codex';
+  return null;
+}
+
+/** The UTC Monday that starts the week holding `day` (a day ordinal). */
+export function weekStart(day: number): number {
+  // Day 0 (1970-01-01) was a Thursday.
+  return day - ((day % 7 + 10) % 7);
+}
+
+type TokenCount = Pick<TokenUsage, 'total' | 'responses'>;
+type Breakdown = Map<string | null, TokenCount>;
+
+export interface TokenPeriod {
+  total: number;
+  providers: Breakdown;
+  models: Breakdown;
+}
+
+function emptyPeriod(): TokenPeriod {
+  return { total: 0, providers: new Map(), models: new Map() };
+}
+
+function addCount(group: Breakdown, key: string | null, count: TokenCount): void {
+  if (count.total <= 0) return;
+  const entry = group.get(key) ?? { total: 0, responses: 0 };
+  entry.total += count.total;
+  entry.responses += count.responses;
+  group.set(key, entry);
+}
+
+/** One timeline for both views. Null keeps unattributed usage separate from real model IDs. */
+export function tokenDays(files: ClockworkExport[]) {
+  const byDay = new Map<number, TokenPeriod>();
+  let first = Infinity;
+  let last = -Infinity;
+  for (const file of files) {
+    for (const project of file.projects) {
+      const tag = project.provider ?? file.provider;
+      const provider = tag && tag !== 'both' && tag !== 'sample' ? tag : null;
+      for (const { date, tokens } of project.daily ?? []) {
+        if (!tokens || !(tokens.total > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        const start = ordinal(date);
+        first = Math.min(first, start);
+        last = Math.max(last, start);
+        const day = byDay.get(start) ?? emptyPeriod();
+        byDay.set(start, day);
+        day.total += tokens.total;
+        if (provider) addCount(day.providers, provider, tokens);
+
+        // Older daily blocks may omit some or all model counts. Never infer
+        // a daily split from project totals or add model counts to the total.
+        const remaining = { total: tokens.total, responses: tokens.responses };
+        for (const model of tokens.by_model ?? []) {
+          addCount(day.models, model.model || null, model);
+          if (!provider) addCount(day.providers, modelProvider(model.model), model);
+          remaining.total -= model.total;
+          remaining.responses -= model.responses;
+        }
+        addCount(day.models, null, remaining);
+        if (!provider) addCount(day.providers, null, remaining);
+      }
+    }
+  }
+
+  if (!byDay.size) return [];
+  // Avoid allocating centuries of empty days for malformed exports.
+  const dates = last - first > 36525
+    ? [...byDay.keys()].sort((a, b) => a - b)
+    : Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  return dates.map(date => ({ date, ...(byDay.get(date) ?? emptyPeriod()) }));
+}
+
+function addPeriod(target: TokenPeriod, source: TokenPeriod): void {
+  target.total += source.total;
+  for (const [key, count] of source.providers) addCount(target.providers, key, count);
+  for (const [key, count] of source.models) addCount(target.models, key, count);
+}
+
+/** Clip before grouping so neither edge of a zoomed week includes out-of-range days. */
+export function tokenWindow(days: ReturnType<typeof tokenDays>, weekly = days.length > 31) {
+  const overall = emptyPeriod();
+  const periods: (TokenPeriod & { first: number; last: number })[] = [];
+  for (const day of days) {
+    addPeriod(overall, day);
+    const previous = periods[periods.length - 1];
+    if (weekly && previous && weekStart(previous.first) === weekStart(day.date)) {
+      previous.last = day.date;
+      addPeriod(previous, day);
+    } else {
+      const period = { first: day.date, last: day.date, ...emptyPeriod() };
+      addPeriod(period, day);
+      periods.push(period);
+    }
+  }
+  return { periods, overall, weekly };
+}

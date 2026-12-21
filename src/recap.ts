@@ -1,7 +1,7 @@
 import type { ClockworkExport, SessionEntry } from './clockwork';
 import { lineup, newSkills, overdub, promptEvents, promptHighlights, remastered, response,
   stage, type RecapHistory } from './recap-insights.ts';
-import { duration, formatDayLabel, formatNumber, formatTokens, shortDate } from './display.ts';
+import { duration, formatDayLabel, formatModel, formatNumber, formatTokens, shortDate } from './display.ts';
 import { computeStreaks, hourHistogram, minutesByDate, ordinal, ordinalToDateStr } from './stats.ts';
 
 export interface RecapCard {
@@ -419,14 +419,14 @@ export function recapCards(data: ClockworkExport, dateFiltered = false, history?
     cards.push({
       kind: 'tokens', title: 'You spun through',
       value: formatTokens(tokens.total) + ' tokens',
-      lines: model ? ['Top model · ' + model.model, detail] : [detail],
+      lines: model ? ['Top model · ' + formatModel(model.model), detail] : [detail],
     });
     if (models.length >= 2) {
       const leaders = models.slice(0, 3);
       cards.push({
         kind: 'models', title: 'In the mix', value: count(models.length, 'model'),
         bars: leaders.map(m => m.total / tokens.total),
-        stats: leaders.map(m => [m.model, formatTokens(m.total)]),
+        stats: leaders.map(m => [formatModel(m.model), formatTokens(m.total)]),
         lines: ['Top ' + leaders.length + ' by token share', 'Including cache reads and writes'],
       });
     }

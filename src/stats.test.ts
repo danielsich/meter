@@ -12,6 +12,9 @@ import {
   providersOf,
   sumTokenUsage,
   trendBuckets,
+  tokenDays,
+  tokenWindow,
+  weekStart,
 } from './stats.ts';
 import type { ClockworkExport, ClockworkProject, TokenUsage } from './clockwork.ts';
 
@@ -332,4 +335,111 @@ test('All time calendar uses the full export span and combines assistants by UTC
   assert.equal(filter, null);
   assert.deepEqual(contributionGrid(data, filter).map(day => day.minutes), [50, 0, 100]);
   assert.deepEqual(contributionGrid(combined, filter), []);
+});
+
+test('weekStart maps every day to its UTC Monday', () => {
+  for (const date of ['2026-12-14', '2026-12-17', '2026-12-20']) {
+    assert.equal(weekStart(ordinal(date)), ordinal('2026-12-14'));
+  }
+  assert.equal(weekStart(ordinal('2026-12-21')), ordinal('2026-12-21'));
+});
+
+test('tokenWindow splits by assistant and fills empty weeks', () => {
+  const tokens = (total: number, models: [string, number][] = []) => ({
+    responses: 1, input: 0, output: 0, cache_read: total, cache_write: 0, reasoning: 0, total,
+    by_model: models.map(([model, n]) => ({
+      model, responses: 1, input: 0, output: 0, cache_read: n, cache_write: 0, reasoning: 0, total: n,
+    })),
+  });
+  const data = {
+    schema: 'clockwork/v3', generated_at: '', provider: 'both', tokens: true,
+    projects: [
+      { ...project('a', 'claude', '/a', 1, 1), daily: [
+        { date: '2026-11-30', minutes: 1, prompts: 1, tokens: tokens(10) },
+        { date: '2026-12-16', minutes: 1, prompts: 1, tokens: tokens(5) },
+      ] },
+      { ...project('b', 'codex', '/b', 1, 1), daily: [
+        { date: '2026-12-15', minutes: 1, prompts: 1, tokens: tokens(7) },
+      ] },
+      { ...project('c', 'sample', '/c', 1, 1), daily: [
+        { date: '2026-12-20', minutes: 1, prompts: 1,
+          tokens: tokens(6, [['claude-opus-5-5', 1], ['gpt-6.3', 2], ['mystery', 3]]) },
+      ] },
+    ],
+    totals: { projects: 3, minutes: 3, prompts: 3, sessions: 3 },
+  } as unknown as ClockworkExport;
+  const { periods: weeks, overall } = tokenWindow(tokenDays([data]), true);
+  assert.deepEqual(weeks.map(w => w.first), ['2026-11-30', '2026-12-07', '2026-12-14'].map(ordinal));
+  assert.deepEqual(weeks.map(w => w.total), [10, 0, 18]);
+  assert.deepEqual(weeks.map(w => w.providers.get('claude')?.total ?? 0), [10, 0, 6]);
+  assert.deepEqual(weeks.map(w => w.providers.get('codex')?.total ?? 0), [0, 0, 9]);
+  assert.equal(weeks[2].providers.get(null)?.total, 3);
+  assert.equal(overall.models.get('mystery')?.total, 3);
+  assert.equal(overall.models.get(null)?.total, 22);
+  assert.equal(overall.total, 28);
+});
+
+test('weekly model counts merge matching IDs across files and honor active filters', () => {
+  const claude = filterByProvider(tokenCombined, 'claude');
+  const codex = filterByProvider(tokenCombined, 'codex');
+  const { periods: weeks, overall } = tokenWindow(tokenDays([claude, codex]), true);
+  assert.equal(weeks.length, 1);
+  assert.deepEqual(weeks[0].models, overall.models);
+  for (const { model, total, responses } of tokenCombined.totals.tokens!.by_model!) {
+    assert.deepEqual(overall.models.get(model), { total, responses });
+  }
+  assert.equal(overall.total, tokenCombined.totals.tokens!.total);
+  const day = filterExport(claude, { startDate: '2026-07-01', endDate: '2026-07-01' });
+  assert.deepEqual([...tokenWindow(tokenDays([day, claude])).overall.models], [
+    ['claude-sonnet-4-6', { total: 530, responses: 7 }],
+    ['claude-opus-4-8', { total: 65, responses: 4 }],
+  ]);
+  assert.deepEqual(tokenDays([combined]), []);
+});
+
+test('weekly totals keep unattributed tokens separate even for a model named Unknown', () => {
+  const tokens = usage('Unknown', 3, 10, 20, 100);
+  tokens.total += 50;
+  tokens.input += 50;
+  tokens.responses++;
+  const entry = tokenProject('x', 'codex', '/x', [
+    { date: '2026-01-01', minutes: 1, prompts: 1, tokens },
+  ]);
+  const { overall } = tokenWindow(tokenDays([{ ...tokenCombined, projects: [entry] }]));
+  assert.deepEqual(overall.models.get(null), { total: 50, responses: 1 });
+  assert.equal(overall.models.get('Unknown')?.total, 130);
+  assert.equal(overall.providers.get('codex')?.total, 180);
+});
+
+test('zooming clips partial weeks, fills idle days and switches to daily detail', () => {
+  const entry = tokenProject('x', 'codex', '/x', [
+    { date: '2026-01-01', minutes: 1, prompts: 1, tokens: usage('a', 1, 100, 0, 0) },
+    { date: '2026-01-03', minutes: 1, prompts: 1, tokens: usage('b', 1, 10, 0, 0) },
+    { date: '2026-02-02', minutes: 1, prompts: 1, tokens: usage('a', 1, 500, 0, 0) },
+  ]);
+  const days = tokenDays([{ ...tokenCombined, projects: [entry] }]);
+  assert.equal(days.length, 33);
+  const clipped = tokenWindow(days.slice(1));
+  assert.equal(clipped.weekly, true);
+  assert.equal(clipped.periods[0].first, ordinal('2026-01-02'));
+  assert.equal(clipped.periods[0].last, ordinal('2026-01-04'));
+  assert.equal(clipped.periods[0].total, 10);
+  assert.equal(clipped.overall.total, 510);
+  const zoom = tokenWindow(days.slice(1, -1));
+  assert.equal(zoom.weekly, false);
+  assert.deepEqual(zoom.periods.slice(0, 3).map(p => p.total), [0, 10, 0]);
+  assert.equal(zoom.overall.models.has('a'), false);
+  assert.equal(tokenWindow(days).overall.total, 610);
+});
+
+test('same-version GPT variants have independent traces and a shared Codex total', () => {
+  const project = tokenProject('x', 'codex', '/x', [
+    { date: '2026-01-01', minutes: 1, prompts: 1, tokens: usage('gpt-6-astra', 1, 150, 0, 0) },
+    { date: '2026-01-02', minutes: 1, prompts: 1, tokens: usage('gpt-6-sol', 1, 50, 0, 0) },
+  ]);
+  const days = tokenDays([{ ...tokenCombined, projects: [project] }]);
+  const week = tokenWindow(days, true).periods[0];
+  assert.equal(week.models.get('gpt-6-astra')?.total, 150);
+  assert.equal(week.models.get('gpt-6-sol')?.total, 50);
+  assert.equal(week.providers.get('codex')?.total, 200);
 });

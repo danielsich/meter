@@ -27,7 +27,8 @@ function dateStrUTC(ord) {
 
 const SAMPLE_MODELS = [
   { model: 'claude-sonnet-4-6', share: 0.64, provider: 'claude' },
-  { model: 'gpt-5.3-codex', share: 1, provider: 'codex' },
+  { model: 'gpt-6-astra', share: 0.62, provider: 'codex' },
+  { model: 'gpt-6-sol', share: 0.38, provider: 'codex' },
   { model: 'claude-opus-4-8', share: 0.36, provider: 'claude' },
 ];
 

@@ -23,6 +23,17 @@ export function formatNumber(value: number): string {
   return Number.isFinite(numberValue) ? numberValue.toLocaleString('en-US') : '0';
 }
 
+/** Display the exported version and variant together. Keep the raw ID for grouping. */
+export function formatModel(model: string): string {
+  const gpt = /^gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?$/i.exec(model);
+  if (gpt) {
+    const [, version, variant] = gpt;
+    return 'GPT-' + version + (variant ? ' ' + variant[0].toUpperCase() + variant.slice(1) : '');
+  }
+  return model.replace(/^claude-(sonnet|opus|haiku)-(\d+)-(\d+)$/i,
+    (_, family: string, major, minor) => `Claude ${family[0].toUpperCase()}${family.slice(1)} ${major}.${minor}`);
+}
+
 /** Compact token count matching clockwork's CLI output (for example 1.2M). */
 export function formatTokens(value: number): string {
   const tokenValue = Number(value);
@@ -106,4 +117,33 @@ export function duration(minutes: number): string {
   if (minutes > 0 && minutes < 1) return '<1m';
   const whole = Math.floor(minutes);
   return whole < 60 ? whole + 'm' : formatNumber(Math.floor(whole / 60)) + 'h ' + whole % 60 + 'm';
+}
+
+/** Vertical position as a percentage from the top. Logarithms exclude zero. */
+export function tokenAxis(values: Iterable<number>, log: boolean) {
+  let min = Infinity;
+  let max = 0;
+  for (const n of values) {
+    if (n > 0) min = Math.min(min, n);
+    max = Math.max(max, n);
+  }
+  if (!log) {
+    const step = Math.max(1, niceNum(Math.max(max, 1) / 4, true));
+    const count = Math.max(1, Math.ceil(max / step));
+    const ticks = Array.from({ length: count + 1 }, (_, i) => i * step);
+    return { ticks, y: (n: number) => 100 * (1 - n / (step * count)) };
+  }
+
+  const low = max ? Math.floor(Math.log10(min)) : 0;
+  const high = Math.max(low + 1, Math.ceil(Math.log10(max)));
+  const stride = Math.ceil((high - low) / 5);
+  const ticks = [];
+  for (let power = low; power < high; power += stride) {
+    for (const factor of high - low <= 2 ? [1, 2, 5] : [1]) ticks.push(factor * 10 ** power);
+  }
+  ticks.push(10 ** high);
+  return {
+    ticks,
+    y: (n: number) => n > 0 ? 100 * (high - Math.log10(n)) / (high - low) : null,
+  };
 }

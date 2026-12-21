@@ -75,8 +75,15 @@ and never uploads it. The deployed site has no way to publish personal data.
   first and last use in UTC. Both views follow date and assistant filters and
   appear inside project rows. Set Sessions to All to see them, since Clockwork
   reports this data by day and omits it from individual sessions.
-- Token-enabled exports show model mix, cache reuse, tokens per response, and
-  token intensity per project and day without estimating cost.
+- **Token usage** plots a line per model or provider. Select a name to highlight
+  its line. Use **Linear** to compare token counts or **Log** to compare ratios.
+  Zero counts appear as gaps on the log scale.
+- Drag across the chart to zoom, or pin a point and choose **Zoom to week**.
+  Move or resize the window below the chart to explore other dates. **All**
+  restores the dashboard’s selected range. Up to 31 days, each point represents
+  one UTC day. Longer ranges use weeks starting on Monday. Arrow keys move the
+  cursor or a focused range handle. Escape clears a pinned point, then resets zoom.
+  Tokens without a model label appear as **Unattributed** when other labels exist.
 - Open any project row with a mouse or keyboard to see its stats, daily chart,
   and hourly activity.
 - The hourly prompt chart and session rhythm use local time. The calendar uses UTC. The hourly chart needs a `--detail raw`

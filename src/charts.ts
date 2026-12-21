@@ -1,4 +1,4 @@
-import type { ClockworkExport, DailyEntry, SessionEntry, TokenUsage } from './clockwork';
+import type { ClockworkExport, DailyEntry, SessionEntry } from './clockwork';
 import {
   buildScale,
   formatDayLabel,
@@ -24,6 +24,7 @@ import {
   sumTokenUsage,
 } from './stats';
 import { escapeHtml } from './validate';
+import { mountTokenChart } from './token-chart';
 
 export type ChartMetric = 'minutes' | 'prompts' | 'tokens';
 type DaySort = 'recent' | 'date' | 'asc' | 'desc';
@@ -238,35 +239,35 @@ function tokenField(label: string, value: number): string {
   return `<div class="token-field"><span>${escapeHtml(label)}</span><strong>${formatTokens(value)}</strong></div>`;
 }
 
-/** Model mix plus a separate cache-efficiency signal, avoiding an unreadable stack. */
+/** Keep cache and response metrics scoped to the dashboard's full date filter. */
 export function renderTokenUsage(
   container: HTMLElement | null,
   data: ClockworkExport,
   compare: ClockworkExport | null = null,
+  sessionFilter = false,
 ): void {
   if (!container) return;
 
   const total = container.closest('details')?.querySelector('summary span');
   if (total) total.textContent = '';
-  const primary = data.totals.tokens;
-  const secondary = compare?.totals.tokens;
-  if (!primary || (compare && !secondary)) {
-    const filtered =
-      (data.tokens === true && !primary) ||
-      (compare?.tokens === true && !secondary);
-    container.innerHTML = `<div class="hint card">${
-      filtered
-        ? 'Token usage is hidden because tokens cannot be attributed to individual sessions. Choose <strong>All</strong> under min session to restore it.'
-        : 'Export with <code>--tokens</code> to see model usage.'
-    }</div>`;
+  const files = compare ? [data, compare] : [data];
+  const usage = sumTokenUsage(files.map(file => file.totals.tokens));
+  // An assistant may have no activity in this window while the other has tokens.
+  if (!usage || files.some(file => file.projects.length && !file.totals.tokens)) {
+    let hint = 'Export with <code>--tokens</code> to see model usage.';
+    if (files.every(file => file.tokens)) {
+      hint = sessionFilter
+        ? 'Clockwork reports tokens by day. Choose <strong>All</strong> under Sessions to see them.'
+        : 'No token data in this range. Try a longer date range.';
+    }
+    container.innerHTML = `<div class="hint card">${hint}</div>`;
     return;
   }
 
-  const usage = sumTokenUsage([primary, secondary]) as TokenUsage;
   if (total) total.textContent = formatTokens(usage.total);
   const reusableInput = usage.input + usage.cache_read;
   const cachePct = reusableInput > 0 ? (usage.cache_read / reusableInput) * 100 : 0;
-  const freshPct = 100 - cachePct;
+  const freshPct = reusableInput > 0 ? 100 - cachePct : 0;
   const perResponse = usage.responses > 0 ? usage.total / usage.responses : 0;
   const fields = [
     tokenField('fresh input', usage.input),
@@ -275,34 +276,19 @@ export function renderTokenUsage(
     usage.cache_write > 0 ? tokenField('cache write', usage.cache_write) : '',
     usage.reasoning > 0 ? tokenField('reasoning · in output', usage.reasoning) : '',
   ].join('');
-  const modelUsage = usage.by_model ?? [];
-  const maxModel = modelUsage[0]?.total ?? 1;
-  const models = modelUsage
-    .map((model) => {
-      const width = Math.min(100, (model.total / maxModel) * 100).toFixed(1);
-      return `<div class="model-row">
-        <span class="model-name" title="${escapeHtml(model.model)}">${escapeHtml(model.model)}</span>
-        <span class="model-track"><span style="width:${width}%"></span></span>
-        <strong>${formatTokens(model.total)}</strong>
-        <small>${formatNumber(model.responses)} responses</small>
-      </div>`;
-    })
-    .join('');
-  const modelList = models || `<p class="model-note">This export has no per-day model breakdown for the selected date range.</p>`;
-
-  container.innerHTML = `<div class="token-card card">
+  container.innerHTML = `<div class="token-card">
+    <div class="weekly"></div>
     <div class="token-head">
-      <div><span class="token-kicker">Model usage</span><strong>${formatTokens(usage.total)}</strong><small>${formatNumber(usage.responses)} responses · ${formatTokens(perResponse)} tokens / response</small></div>
-      <div class="cache-score"><strong>${cachePct.toFixed(1)}%</strong><span>cache reuse</span></div>
+      <span><strong>${formatNumber(usage.responses)}</strong> responses · <strong>${formatTokens(perResponse)}</strong> per response</span>
+      <span class="cache-score"><strong>${cachePct.toFixed(1)}%</strong> cache reuse</span>
     </div>
     <div class="cache-rail" title="Fresh input ${formatTokens(usage.input)} · cache read ${formatTokens(usage.cache_read)}">
       <span class="cache-fresh" style="width:${freshPct.toFixed(3)}%"></span><span class="cache-read" style="width:${cachePct.toFixed(3)}%"></span>
     </div>
-    <div class="cache-legend"><span><i class="fresh-dot"></i>fresh input</span><span><i class="cache-dot"></i>cache read</span></div>
     <div class="token-fields">${fields}</div>
-    <div class="model-list" aria-label="Token usage by model">${modelList}</div>
     ${showsClaude(data) || (compare && showsClaude(compare)) ? STATS_GAP_NOTE : ''}
   </div>`;
+  mountTokenChart(container, files, usage);
 }
 
 function showsClaude(data: ClockworkExport): boolean {
