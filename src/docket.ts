@@ -5,7 +5,7 @@
 import type { Bench, Card, Station, StationId } from './bench-data';
 import { RACK_SIZE, WEEKDAYS } from './bench-data';
 import type { ClockworkExport } from './clockwork';
-import { formatGeneratedAt, formatMinutes, formatModel, formatNumber, formatTokens, formatDayLabel } from './display';
+import { formatGeneratedAt, formatMinutes, formatModel, formatNumber, formatTokens } from './display';
 import { escapeHtml as esc } from './validate';
 
 export interface DocketContext {
@@ -32,6 +32,11 @@ const localTime = (s: number) => new Date(s * 1000).toLocaleTimeString('en-GB', 
 const localDay = (s: number) => new Date(s * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const utcDate = (iso: string) =>
   new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** One label for a calendar day, shared by the docket and the scrubber. */
+export function dayReading(d: { date: string; minutes: number; prompts: number }) {
+  const label = new Date(d.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return { label, html: `<strong>${esc(label)}</strong> ${formatMinutes(d.minutes)} · ${n(d.prompts)} prompts`, text: `${label}, ${formatMinutes(d.minutes)}` };
+}
 const assistantName = (a: string | null) => (a === 'claude' ? 'Claude' : a === 'codex' ? 'Codex' : a ? a : 'Unattributed');
 
 function figures(rows: [string, string, string?][]) {
@@ -190,8 +195,8 @@ function calendar(ctx: DocketContext, st: Station) {
   return `${head(st, lede)}
   <div class="scrub">
     <label for="day">Day <small>use arrow keys</small></label>
-    <input id="day" type="range" min="0" max="${days.length - 1}" value="${days.indexOf(sel)}" aria-valuetext="${esc(sel ? formatDayLabel(sel.date) + ', ' + formatMinutes(sel.minutes) : '')}" />
-    <output for="day">${sel ? `<strong>${esc(utcDate(sel.date))}</strong> ${formatMinutes(sel.minutes)} · ${n(sel.prompts)} prompts` : ''}</output>
+    <input id="day" type="range" min="0" max="${days.length - 1}" value="${days.indexOf(sel)}" aria-valuetext="${esc(sel ? dayReading(sel).text : '')}" />
+    <output for="day">${sel ? dayReading(sel).html : ''}</output>
   </div>
   ${figures([
     ['Active days', n(active.length), `of ${n(days.length)} in range`],

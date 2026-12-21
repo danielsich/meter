@@ -6,7 +6,7 @@ import '@fontsource/ibm-plex-mono/700.css';
 import './styles.css';
 import type { ClockworkExport } from './clockwork';
 import { RACK_SIZE, buildBench, dateSpan, type Bench, type Filters, type RangeKey, type StationId } from './bench-data';
-import { docketHTML, indexHTML } from './docket';
+import { dayReading, docketHTML, indexHTML } from './docket';
 import { formatGeneratedAt } from './display';
 import { hasHumanPrompts, normalizePrompts } from './normalize';
 import { ACCEPTED_SCHEMAS_LABEL, MAX_FILE_BYTES, escapeHtml, isSchemaSupported, structuralError } from './validate';
@@ -384,11 +384,9 @@ function wire() {
     const d = state.bench.calendar[state.day];
     const out = docket.querySelector('output');
     if (d && out) {
-      const label = new Date(d.date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-      const mins = Math.floor(d.minutes);
-      const time = `${Math.floor(mins / 60)}h ${mins % 60}m`;
-      out.innerHTML = `<strong>${escapeHtml(label)}</strong> ${time} · ${d.prompts.toLocaleString('en-US')} prompts`;
-      t.setAttribute('aria-valuetext', `${label}, ${time}`);
+      const reading = dayReading(d);
+      out.innerHTML = reading.html;
+      t.setAttribute('aria-valuetext', reading.text);
     }
     scene?.setDay(state.day);
   });
