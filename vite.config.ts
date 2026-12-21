@@ -33,4 +33,10 @@ function cspPlugin(): Plugin {
   };
 }
 
-export default defineConfig({ base: '/', plugins: [cspPlugin()] });
+export default defineConfig({
+  base: '/',
+  plugins: [cspPlugin()],
+  // The survey scene chunk is mostly Three.js (~590 kB, ~150 kB gzip). It is
+  // loaded lazily after the page and field book render, so allow it here.
+  build: { chunkSizeWarningLimit: 700 },
+});

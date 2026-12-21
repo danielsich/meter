@@ -4,123 +4,130 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <title>meter | Clockwork activity</title>
+    <meta name="description" content="A survey map of your Clockwork export: projects as ridges, days as distance, tools, skills, edits and response times as features of the land. Read in your browser, never uploaded." />
+    <title>meter | Survey of your Clockwork export</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <div id="app">
-      <header class="masthead">
-        <div class="brand"><h1 class="mark"><img src="/favicon.svg" width="30" height="30" alt="">meter</h1><div id="meta" class="meta"></div></div>
-        <div class="actions">
-          <button id="reset" class="btn ghost" type="button" hidden>Sample data</button>
-          <button id="load" class="btn" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Open export</button>
-          <input
-            id="file-input"
-            type="file"
-            accept=".json,application/json"
-            hidden
-          />
-        </div>
-      </header>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="sym-contour" viewBox="0 0 16 16"><path d="M2 11c2-5 9-7 12-3M4 12c2-3 6-4 8-2M6.5 12.5c1-1 3-1.5 4-.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+      <symbol id="sym-ridge" viewBox="0 0 16 16"><path d="M1 13 5 6l2.5 3L10 4l5 9z" fill="currentColor" opacity=".25"/><path d="M1 13 5 6l2.5 3L10 4l5 9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+      <symbol id="sym-trail" viewBox="0 0 16 16"><path d="M1 6h3m2 0h3m2 0h3" stroke="#b07a2f" stroke-width="2"/><path d="M1 11h3m2 0h3m2 0h3" stroke="#3f7484" stroke-width="2"/></symbol>
+      <symbol id="sym-strata" viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="2.4" fill="#55473c"/><rect x="1" y="6" width="14" height="3" fill="#c9b48a"/><rect x="1" y="9.6" width="14" height="4.4" fill="#7d6a58"/></symbol>
+      <symbol id="sym-forest" viewBox="0 0 16 16"><path d="M4 13 6.5 6 9 13zM8.5 13 11 4.5 13.5 13z" fill="#3f5c3a"/></symbol>
+      <symbol id="sym-scree" viewBox="0 0 16 16"><path d="m3 12 2-2 2 1.5-1 1.5zm5-1 2.2-1.6 1.8 1.6-1.2 1.6zm2.5-4 1.5-1 1.4 1.2-1 1.3z" fill="#6e6158"/></symbol>
+      <symbol id="sym-flag" viewBox="0 0 16 16"><path d="M5 14V2.5" stroke="#1e2521" stroke-width="1.2"/><path d="M5.5 2.5 12 4.8 5.5 7z" fill="#c0177a"/></symbol>
+      <symbol id="sym-house" viewBox="0 0 16 16"><path d="M3 8 8 3.5 13 8z" fill="#7c3f2c"/><rect x="4.2" y="8" width="7.6" height="5" fill="#f7f6f2" stroke="#1e2521" stroke-width=".9"/></symbol>
+      <symbol id="sym-river" viewBox="0 0 16 16"><path d="M1 10c3-3 5 2 8-1s4-2 6-2" fill="none" stroke="#2e6ea6" stroke-width="2.4" stroke-linecap="round"/></symbol>
+      <symbol id="sym-fault" viewBox="0 0 16 16"><path d="M8 1.5v2.5m0 2v2.5m0 2v2.5" stroke="#2b201a" stroke-width="2" stroke-linecap="square"/></symbol>
+      <symbol id="sym-cloud" viewBox="0 0 16 16"><path d="M4.5 12a3 3 0 0 1-.3-6 4 4 0 0 1 7.6 1A2.5 2.5 0 0 1 11.5 12z" fill="#fff" stroke="#8a948e" stroke-width=".9"/></symbol>
+      <symbol id="sym-stake" viewBox="0 0 16 16"><path d="M6 14V4m4 10V7" stroke="#1e2521" stroke-width="1.4"/></symbol>
+      <symbol id="sym-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3" fill="#e0a526"/><path d="M8 1v2.2M8 12.8V15M1 8h2.2M12.8 8H15M3 3l1.5 1.5M11.5 11.5 13 13M3 13l1.5-1.5M11.5 4.5 13 3" stroke="#b8861b" stroke-width="1.1" stroke-linecap="round"/></symbol>
+    </svg>
+    <a class="skip" href="#fieldbook">Skip to the field book</a>
+    <header class="masthead">
+      <div class="brand">
+        <a class="wordmark" href="/" aria-label="meter, start over with the sample">meter</a>
+        <span class="sheet-title">Survey of a Clockwork export</span>
+      </div>
+      <p id="source" class="source" aria-live="polite"></p>
+      <div class="actions">
+        <button id="sample" class="btn quiet" type="button" hidden>Back to sample</button>
+        <button id="open" class="btn primary" type="button">Open export</button>
+        <input id="file" type="file" accept=".json,application/json" hidden />
+      </div>
+    </header>
 
-      <div class="context">
-        <span>Your file stays on your device.</span>
+    <div id="alert" class="alert" role="alert" hidden></div>
+
+    <nav class="controls" aria-label="Map settings">
+      <fieldset id="provider" class="seg" hidden>
+        <legend>Assistant</legend>
+      </fieldset>
+      <fieldset id="range" class="seg">
+        <legend>UTC days</legend>
+      </fieldset>
+      <div id="custom" class="custom">
+        <label>From <input id="from" type="date" /></label>
+        <label>To <input id="to" type="date" /></label>
       </div>
-      <main>
-        <div class="toolbar">
-          <div id="range-bar" class="range-bar" role="group" aria-label="Date range"></div>
-          <div id="provider-bar" class="range-bar provider-bar" role="group" aria-label="Assistant" hidden></div>
-          <div id="session-bar"></div>
-        </div>
-        <section class="overview">
-          <div class="summary">
-            <div id="readout" class="readout" aria-live="polite"></div>
-            <div class="recap-links">
-              <div id="recap-actions" class="actions"></div>
-              <button id="guide-toggle" type="button" aria-controls="howto" aria-expanded="false">Getting started</button>
-            </div>
-          </div>
-          <div id="cassette" aria-hidden="true" hidden>
-            <canvas width="1200" height="750"></canvas>
-          </div>
-        </section>
-        <div id="howto" class="howto" hidden>
-          <div class="howto-body">
-            <ol>
-              <li>
-                Use <a href="https://github.com/danielsich/clockwork">Clockwork CLI</a> 0.6.0 or later for every report.
-                <div class="cmd">
-                  <pre><code>pip install --upgrade clockwork-cli</code></pre>
-                  <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy command">
-                    <svg class="i-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="13" height="13" x="9" y="9" rx="2" /><path d="M5 15c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h8c1.1 0 2 .9 2 2" /></svg>
-                    <svg class="i-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                  </button>
-                </div>
-              </li>
-              <li>
-                Export your activity with all reports enabled.
-                <div class="cmd">
-                  <pre><code>clockwork both export --all &gt; clockwork-data.json</code></pre>
-                  <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy command">
-                    <svg class="i-copy" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="13" height="13" x="9" y="9" rx="2" /><path d="M5 15c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h8c1.1 0 2 .9 2 2" /></svg>
-                    <svg class="i-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
-                  </button>
-                </div>
-                With 0.5, replace <code>--all</code> with <code>--tokens --tools --skills</code>.
-                Add <code>--anonymize</code> to hide project and file paths. Tool, skill and agent names can still identify your work.
-              </li>
-              <li>Choose <strong>Open export</strong> or drop the JSON file here, then select <strong>Play recap</strong>.</li>
-            </ol>
-          </div>
-        </div>
-        <div id="timeline"></div>
-        <section id="explore" aria-label="Explore workflow"></section>
-        <div class="section-head">
-          <h2>Projects</h2>
-          <div class="actions">
-            <button id="export" class="btn ghost" type="button">Export PNG</button>
-          </div>
-        </div>
-        <div id="meter" class="panel"></div>
-        <div id="usage"></div>
-        <section id="activity" class="activity"></section>
-        <details class="tokens" open hidden>
-          <summary>Token usage <span></span></summary>
-          <div id="token-usage" class="token-usage"></div>
-        </details>
-      </main>
-      <footer class="site-footer">
-        <span>© 2026 Daniel Sich</span>
-        <a href="https://github.com/danielsich/meter">Source</a>
-        <a href="/imprint.html">Imprint</a>
-        <a href="/privacy.html">Privacy</a>
-        <a href="/licenses.html">Licences</a>
-      </footer>
-    </div>
-    <dialog id="recap" aria-label="Activity recap">
-      <div class="recap-controls">
-        <label class="recap-chapters">
-          <span id="recap-progress" aria-live="polite"></span>
-          <select id="recap-jump" aria-label="Jump to chapter"></select>
-        </label>
-        <button type="button" class="btn" id="recap-play">Pause</button>
-        <button type="button" class="btn" id="recap-flip" hidden>Tracklist</button>
-        <button type="button" class="btn" id="recap-close" aria-label="Close recap">✕</button>
+      <fieldset id="metric" class="seg">
+        <legend>Height</legend>
+      </fieldset>
+      <div class="tools">
+        <button id="reset-view" class="btn quiet" type="button">Reset view</button>
+        <button id="save" class="btn quiet" type="button">Save PNG</button>
       </div>
-      <div id="recap-track" role="group" aria-label="Jump to a recap card"></div>
-      <canvas width="1080" height="1350" role="img"></canvas>
-      <button type="button" id="recap-sound" hidden></button>
-      <div class="recap-controls">
-        <button type="button" class="btn" id="recap-back" aria-label="Previous card">← Back</button>
-        <button type="button" class="btn" id="recap-save">Save PNG</button>
-        <button type="button" class="btn" id="recap-next">Next →</button>
-      </div>
-    </dialog>
+    </nav>
+
+    <main class="sheet">
+      <aside class="key" aria-labelledby="key-h">
+        <h2 id="key-h">Key</h2>
+        <p id="key-scale" class="key-scale"></p>
+        <ul id="key-list" class="key-list"></ul>
+        <p id="key-light" class="key-light"></p>
+      </aside>
+
+      <section class="map-frame" aria-label="Survey map">
+        <div
+          id="map"
+          class="map"
+          tabindex="0"
+          role="application"
+          aria-roledescription="3D survey map"
+          aria-label="Survey map. Arrow keys move between days and projects. Shift and arrow keys turn the view. Plus and minus zoom."
+          aria-describedby="map-help"
+        >
+          <div id="map-status" class="map-status" hidden></div>
+        </div>
+        <div class="collar collar-top"><span id="collar-span"></span><span id="compass" class="compass" aria-hidden="true"><b>N</b><i></i></span></div>
+        <div class="collar collar-bottom"><span id="collar-scale"></span><span id="hover" class="hover" aria-hidden="true"></span></div>
+        <p id="map-help" class="map-help">Drag to turn · scroll or pinch to zoom · right-drag to pan · click the land to read it. Keyboard: arrows move, Shift+arrows turn, + and − zoom, Home and End jump to the first and last day, Escape clears.</p>
+      </section>
+
+      <aside class="readout" aria-labelledby="readout-h">
+        <h2 id="readout-h" class="visually-hidden">Reading</h2>
+        <div id="readout" aria-live="polite" aria-atomic="true"></div>
+        <div class="ro-nav" id="ro-nav" hidden>
+          <button type="button" class="btn quiet" data-step="-1">← Day before</button>
+          <button type="button" class="btn quiet" data-step="1">Day after →</button>
+          <button type="button" class="btn quiet" data-clear>Whole sheet</button>
+        </div>
+      </aside>
+    </main>
+
+    <section class="howto" aria-labelledby="howto-h">
+      <h2 id="howto-h">Survey your own work</h2>
+      <ol>
+        <li>Install or update <a href="https://github.com/danielsich/clockwork" rel="noopener noreferrer">Clockwork</a> 0.6 or later.
+          <div class="cmd"><code>pip install --upgrade clockwork-cli</code><button type="button" class="copy">Copy</button></div>
+        </li>
+        <li>Export both assistants with every report.
+          <div class="cmd"><code>clockwork both export --all &gt; clockwork-data.json</code><button type="button" class="copy">Copy</button></div>
+          Add <code>--anonymize</code> to replace project names and file paths. Tool, skill and agent names stay readable.
+        </li>
+        <li>Choose <strong>Open export</strong> or drop the file anywhere on this page. Your browser reads it in this tab and nothing is uploaded. Reloading the page forgets it.</li>
+      </ol>
+    </section>
+
+    <section id="fieldbook" class="fieldbook" aria-labelledby="fieldbook-h" tabindex="-1">
+      <header>
+        <h2 id="fieldbook-h">Field book</h2>
+        <p>Every number on the map, as tables. Daily figures use UTC days; times of day use your local time zone.</p>
+      </header>
+      <div id="fieldbook-body"></div>
+    </section>
+
+    <footer class="site-footer">
+      <span>meter · sample data is synthetic</span>
+      <a href="https://github.com/danielsich/meter" rel="noopener noreferrer">Source</a>
+      <a href="/imprint.html">Imprint</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/licenses.html">Licences</a>
+    </footer>
+
     <div id="dropzone" class="dropzone" aria-hidden="true">
-      <div class="dropzone-inner">
-        <strong>Drop your clockwork export</strong>
-        <span>A .json file, read in your browser and never uploaded.</span>
-      </div>
+      <div><strong>Drop your Clockwork export</strong><span>Read in this tab. Never uploaded.</span></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
