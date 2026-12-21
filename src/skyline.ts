@@ -1,5 +1,6 @@
-import { cityData, measures, skyline, type Measure, type Group, type Scale } from './skyline-data';
+import { cityData, measures, skyline, stories, type Measure, type Group, type Scale } from './skyline-data';
 import { home, magnify, orbit, minZoom, maxZoom, minTilt, maxTilt, type Point } from './skyline-camera';
+import { fly } from './flight-view';
 import { drawCity, projection } from './skyline-scene';
 import type { RangePreset } from './stats';
 import type { ProjectChart } from './project-rows';
@@ -37,6 +38,16 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
   const controls = host.querySelector<HTMLElement>('.camera')!;
   const zoomLevel = controls.querySelector<HTMLElement>('.zoom-level')!;
   const buttons = (action: string) => controls.querySelector<HTMLButtonElement>(`[value="${action}"]`)!;
+  const launch = host.querySelector<HTMLButtonElement>('.launch')!;
+  let closeFlight: (() => void) | undefined;
+  launch.onclick = () => {
+    closeFlight = fly(layout.towers, picked, index => {
+      const t = layout.towers[index].info;
+      const source = t.parts[0].provider;
+      const provider = t.parts.length > 1 ? 'Both' : source === 'codex' ? 'Codex' : source === 'claude' ? 'Claude Code' : source;
+      return provider + ' · ' + measures[measure] + ' · ' + formatValue(t[measure]);
+    }, index => select(index));
+  };
   let focusTower = false;
   let layout: ReturnType<typeof skyline>;
   let picked = 0;
@@ -50,9 +61,9 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     if (!w || h <= 56 || !layout.towers.length) return;
     if (focusTower && camera.zoom > 1) {
       // Keep the selected roof in view even if the previous rank was across town.
-      const { project, height } = projection(w, h, layout.towers, camera);
+      const { project, roofHeight } = projection(w, h, layout.towers, camera);
       const tower = layout.towers[picked];
-      const roof = project(tower.x, tower.z, Math.max(2, tower.fraction * height));
+      const roof = project(tower.x, tower.z, roofHeight(tower.fraction));
       camera = magnify(camera, 1, { x: roof.x / w - .5, y: roof.y / h - .5 }, { x: 0, y: -.15 });
     }
     focusTower = false;
@@ -71,11 +82,21 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
   function queue() {
     if (!disposed && !frame) frame = requestAnimationFrame(redraw);
   }
+  function updateLegend() {
+    const { towers, count } = layout;
+    const items = data.daily ? 'project days by assistant (UTC)' : count === 1 ? 'project' : 'projects';
+    const prefix = count === towers.length ? formatNumber(count) : 'Top '+towers.length+' of '+formatNumber(count);
+    const parks = towers.filter(b => !stories(b.fraction)).length;
+    legend.textContent = `${prefix} ${items} · Height by ${measures[measure].toLowerCase()}` +
+      (parks ? ` · ${parks} ${parks === 1 ? 'park' : 'parks'} below one story` : '');
+  }
   function select(index: number, focus = true) {
     focusTower = focus;
     picked = index;
     const { info: t, codexShare } = layout.towers[index];
     const value = formatValue(t[measure]);
+    const levels = stories(layout.towers[index].fraction);
+    const lot = levels ? (levels === 1 ? '1 story' : levels + ' stories') : 'Park · Below one story';
     const scope = t.date ? t.date + ' UTC' : period;
     const metric = measure === 'files' || measure === 'tools' ?
       ' <i>·</i> ' + value + ' ' + measures[measure].toLowerCase() : '';
@@ -87,10 +108,11 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
       name: part.provider === 'claude' ? 'Claude Code' : part.provider === 'codex' ? 'Codex' : part.provider,
       value: formatValue(part[measure]), cool: part.provider === 'codex',
     }));
-    canvas.setAttribute('aria-valuetext', [t.name, scope, measures[measure], value,
+    canvas.setAttribute('aria-valuetext', [t.name, scope, lot, measures[measure], value,
       ...parts.map(part => part.name + ' ' + part.value)].join(', '));
     info.innerHTML = `
       <div class="building-id">${t.date ? 'Daily activity' : 'Project total'}<span>${scope}</span></div>
+      <div class="lot-label">${lot}</div>
       <button type="button" class="open-project" title="Open project">${escapeHtml(t.name)} <span>↗</span></button>
       <p>${formatMinutes(t.minutes)} <i>·</i> ${formatNumber(t.prompts)} prompts${t.tokens != null ? ' <i>·</i> '+formatTokens(t.tokens)+' tokens' : ''}${metric}</p>
       <div class="tower-split" role="group" aria-label="${measures[measure]} by assistant">${parts.map(part =>
@@ -116,15 +138,13 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     pressed(scaleBar, scale);
     const { towers, count } = layout;
     measuresBar.innerHTML = metrics.map(key => `<button type="button" aria-pressed="${measure === key}" data-sort="${key}">${key === 'minutes' ? 'Time' : measures[key]}</button>`).join('');
-    for (const element of [canvas, controls, info, label, measuresBar, scaleBar]) element.hidden = !count;
+    for (const element of [canvas, launch, controls, info, label, measuresBar, scaleBar]) element.hidden = !count;
     rank.hidden = towers.length < 2;
     if (!count) {
       legend.textContent = 'No activity to map. Try a wider date range or choose All under Sessions.';
       return;
     }
-    const items = data.daily ? 'project days by assistant (UTC)' : count === 1 ? 'project' : 'projects';
-    const prefix = count === towers.length ? formatNumber(count) : 'Top '+towers.length+' of '+formatNumber(count);
-    legend.textContent = `${prefix} ${items} · Height by ${measures[measure].toLowerCase()}`;
+    updateLegend();
     canvas.setAttribute('aria-valuemax',String(towers.length));
     select(0);
   }
@@ -150,9 +170,9 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     scale = button.value as Scale;
     pressed(scaleBar, scale);
     layout = skyline(data.all, measure, scale);
-    focusTower = true;
     hits = [];
-    queue();
+    updateLegend();
+    select(picked);
   };
   rank.onclick = event => {
     const button = (event.target as Element).closest('button');
@@ -259,6 +279,8 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
   mount();
   return () => {
     disposed = true;
+    launch.onclick = null;
+    closeFlight?.();
     observer.disconnect();
     cancelAnimationFrame(frame);
     canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onkeydown = null;

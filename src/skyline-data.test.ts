@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { ClockworkExport } from './clockwork.ts';
 import { filterExport, filterByMinSession } from './stats.ts';
 import { projectChart } from './project-rows.ts';
-import { cityData, skyline } from './skyline-data.ts';
+import { cityData, skyline, stories } from './skyline-data.ts';
 
 function file(provider: string, daily = true): ClockworkExport {
   const totals = { minutes: 45, sessions: 1, prompts: 4, active_days: 1 };
@@ -99,4 +99,15 @@ test('log height reveals small projects without changing ranks, raw values or lo
   assert.ok(log.towers[2].fraction > linear.towers[2].fraction);
   assert.deepEqual(log.towers.map(({fraction, ...rest}) => rest),
     linear.towers.map(({fraction, ...rest}) => rest));
+});
+
+test('sub-story lots become parks without changing rank or raw readings', () => {
+  const source = cityData(projectChart(file('claude'), null, false)).all[0];
+  const lots = [1000, 10, 9, 0].map(minutes => ({ ...source, minutes }));
+  const linear = skyline(lots, 'minutes').towers;
+  assert.deepEqual(linear.map(t => stories(t.fraction)), [100, 1, 0]);
+  const log = skyline(lots, 'minutes', 'log').towers;
+  assert.ok(log.every(t => stories(t.fraction) >= 1));
+  assert.deepEqual(linear.map(t => t.info.minutes), [1000, 10, 9]);
+  assert.deepEqual(log.map(t => t.info), linear.map(t => t.info));
 });

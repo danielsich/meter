@@ -1,4 +1,4 @@
-import type { Buildings } from './skyline-data';
+import { stories, type Buildings } from './skyline-data';
 import type { Camera, Point } from './skyline-camera';
 
 type Hit = { x: number; y: number; index: number; path: Path2D };
@@ -42,7 +42,9 @@ export function projection(w: number, h: number, buildings: Buildings, camera: C
   const base = h * (.5 + camera.y) + (18 + (highest - lowest) * fit / 2) * zoom;
   const project = (x: number, z: number, y = 0): Point =>
     ({ x: centerX + lateral(x,z) * scale, y: base + depth(x,z) * scale * pitch - y });
-  return { sorted, project, unit, fit, scale, height };
+  // Preserve a readable strip of windows when a single floor projects to a few pixels.
+  const roofHeight = (fraction: number) => stories(fraction) ? Math.max(6, fraction*height) : 1;
+  return { sorted, project, unit, scale, roofHeight };
 }
 
 /**
@@ -59,8 +61,7 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, camera
   ctx.scale(ratio, ratio);
   const hits: Hit[] = [];
   if (!buildings.length || !w || h <= 56) return hits;
-  const { sorted, project, unit, fit, scale, height } = projection(w, h, buildings, camera);
-  const { zoom } = camera;
+  const { sorted, project, unit, scale, roofHeight } = projection(w, h, buildings, camera);
   function face(points: Point[], fill?: string | CanvasGradient, stroke?: string, width = 1) {
     const path = new Path2D();
     points.forEach(p => path.lineTo(p.x,p.y));
@@ -123,13 +124,14 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, camera
 
   for (const b of sorted) {
     const pos = project(b.x,b.z);
-    const floors = Math.max(2,b.fraction * height);
+    const floors = roofHeight(b.fraction);
+    const levels = stories(b.fraction);
     if (pos.x < -scale || pos.x > w + scale || pos.y < -scale || pos.y - floors > h + scale) continue;
     const rng = random(311*b.index + 6);
     const chosen = b.index === active;
     // Upper blue floors show Codex's share of the raw measure, even on a log scale.
     const palette = b.codexShare >= .5 ? ice : amber;
-    const half = .32 + rng() * .106;
+    const half = !levels ? .42 : levels === 1 ? .26 : .32 + rng() * .106;
     const diamond = (r: number, y: number) =>
       [[-r,-r],[-r,r],[r,r],[r,-r]].map(([x,z]) => project(b.x+x,b.z+z,y));
     face(diamond(.486,0),'#1c344b','#5782a09e',.7);
@@ -152,31 +154,49 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, camera
         if (windows && width > 1) {
           ctx.save();
           ctx.transform(1,(q.y-p.y)/width,0,1,p.x,p.y);
-          const cols = Math.max(1,Math.round(r*unit*.41));
+          const cols = Math.max(levels === 1 ? 3 : 1,Math.round(r*unit*.41));
           const cell = width / cols;
-          const spacing = Math.max(2.5,unit*.096) * fit * zoom;
+          const spacing = (high-low) / levels;
           const density = .25+rng()*.5;
-          for (let y = 2 * fit * zoom; y < high-low-spacing; y += spacing) {
-            const row = rng();
+          for (let floor = 0; floor < levels; floor++) {
+            const y = floor*spacing;
+            const row = levels === 1 ? 0 : rng();
             const lights = (y + spacing / 2) / (high - low) < b.codexShare ? ice : amber;
             for (let col = 0; col < cols; col++) {
-              const lit = row < .72 && rng() < density;
+              const lit = row < .72 && (rng() < density || (levels === 1 && col % 2 === 0));
               ctx.fillStyle = lit ? lights[Math.floor(rng()*3.24)] : '#41618647';
-              ctx.fillRect((col+.18)*cell,y,cell*.65,spacing*.52);
+              ctx.fillRect((col+.18)*cell,y+spacing*.24,cell*.65,spacing*.52);
             }
           }
           ctx.fillStyle = b.codexShare > 0 ? ice[1] : amber[1];
-          ctx.fillRect(.75,.4,width-1.5,1.4);
+          ctx.fillRect(.75,0,width-1.5,Math.min(1.4,spacing*.18));
           ctx.restore();
         }
       }
       face(top,'#455c73',chosen ? '#ffffff' : palette[2],chosen ? 1.6 : .85);
       face(diamond(r*.76,high),'#192b41');
     }
-    block(half,1,floors,true);
+    if (levels) {
+      block(half,1,floors,true);
+    } else {
+      // Pocket park. The paved rim retains the assistant color.
+      face(diamond(half,1),'#195547',palette[2],1.2);
+      face(diamond(.34,1),'#34836b');
+      const pond = [[-.27,-.28],[-.27,.28],[.04,.28],[.04,-.28]];
+      face(pond.map(([x,z]) => project(b.x+x,b.z+z,1)), '#30b8ca','#92f7ee',.8);
+      for (const z of [-.21,0,.21]) {
+        const tree = (x:number,d:number,h:number) => project(b.x+.21+x,b.z+z+d,1+scale*h);
+        const tip = tree(0,0,.19);
+        const base = [[-.085,-.085],[-.085,.085],[.085,.085],[.085,-.085]].map(([x,d]) => tree(x,d,0));
+        base.forEach((v,i) => {
+          const next = base[(i+1)%4];
+          if (v.x < next.x) face([v,next,tip],i%2 ? '#40b487' : '#81e1a3');
+        });
+      }
+    }
     if (b.fraction > .25) block(half*.48,floors,floors+scale*.1,false);
     const roof = project(b.x,b.z,floors);
-    glow(roof,scale*.87,palette[0]+(chosen?'cc':'52'));
+    glow(roof,scale*(levels > 2 ? .87 : .52),levels ? palette[0]+(chosen?'cc':'52') : '#24ebbf40');
     if (b.fraction > .55 && rng() > .4) {
       const tip = project(b.x,b.z,floors+scale*.62);
       face([roof,tip],undefined,'#90a0ad',1);
@@ -187,9 +207,13 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, camera
     const outline = new Path2D();
     const top = diamond(half,floors);
     const bottom = diamond(half,1);
-    const left = top.findIndex(p => p.x === Math.min(...top.map(c=>c.x)));
-    const back = top.findIndex(p => p.y === Math.min(...top.map(c=>c.y)));
-    for (const p of [top[left],top[back],top[(left+2)%4],bottom[(left+2)%4],bottom[(back+2)%4],bottom[left]]) outline.lineTo(p.x,p.y);
+    if (!levels) {
+      for (const p of top) outline.lineTo(p.x,p.y);
+    } else {
+      const left = top.findIndex(p => p.x === Math.min(...top.map(c=>c.x)));
+      const back = top.findIndex(p => p.y === Math.min(...top.map(c=>c.y)));
+      for (const p of [top[left],top[back],top[(left+2)%4],bottom[(left+2)%4],bottom[(back+2)%4],bottom[left]]) outline.lineTo(p.x,p.y);
+    }
     outline.closePath();
     if (chosen) {
       ctx.strokeStyle = '#ffffffdf';

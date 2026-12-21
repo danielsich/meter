@@ -95,3 +95,10 @@ export function skyline(data: Tower[], measure: Measure, scale: Scale = 'linear'
   return { towers, count: active.length };
 }
 export type Buildings = ReturnType<typeof skyline>['towers'];
+
+/** One shared scale for both cameras. Zoom and screen size never change a lot's use. */
+export const maxStories = 100;
+export function stories(fraction: number) {
+  const count = fraction * maxStories;
+  return count < 1 ? 0 : Math.round(count);
+}

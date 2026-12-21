@@ -1,0 +1,169 @@
+.launch, .flight button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:40px;
+  padding:0 14px;
+  border:1px solid #536a85;
+  border-radius:6px;
+  color:var(--paper);
+  background:#080f19da;
+  font:500 .9rem var(--display);
+  cursor:pointer;
+  touch-action:none;
+}
+.launch {
+  position:absolute;
+  top:12px;
+  left:3vw;
+  color:var(--accent-hi);
+  border-color:#ffb45666;
+  min-height:36px;
+}
+.launch:hover,.flight button:hover { background:var(--channel); }
+body:has(.flight[open]) { overflow:hidden; }
+.flight {
+  max-width:none;
+  max-height:none;
+  width:100%;
+  height:100%;
+  margin:0;
+  padding:0;
+  border:0;
+  background:var(--ink);
+  color:var(--paper);
+  overflow:hidden;
+  user-select:none;
+  --pad:clamp(16px,3vw,42px);
+}
+.flight::backdrop { background:var(--ink); }
+.airspace {
+  display:block;
+  width:100%;
+  height:100%;
+  touch-action:none;
+  cursor:grab;
+  outline:none;
+}
+.airspace:active { cursor:grabbing; }
+.flight::after {
+  content:'';
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(#050c18de,transparent 25%, transparent 76%,#050c18de);
+}
+.flight > :not(.airspace) { position:absolute; z-index:1; }
+.flight-title {
+  top:var(--pad);
+  left:var(--pad);
+  max-width:calc(100% - 340px);
+  display:grid;
+  text-shadow:0 1px 5px #000;
+  pointer-events:none;
+}
+.flight-title small {
+  font:.73rem var(--mono);
+  color:#c1d3eb;
+}
+.flight-title strong {
+  font:500 clamp(1.25rem,2.4vw,2.1rem)/1.3 var(--display);
+  margin:5px 0;
+  text-overflow:ellipsis;
+  overflow:hidden;
+  white-space:nowrap;
+}
+.flight-title span { font:.84rem var(--mono); }
+.flight-actions { top:var(--pad); right:var(--pad); display:flex; gap:8px; }
+.flight .tour { color:var(--accent-hi); border-color:#ffb45685; min-width:110px; }
+.flight .restart,.land span { font-size:1.28rem; line-height:1; }
+.flight .restart,.altitude button { width:42px; padding:0; }
+.flight .sight {
+  left:50%;
+  top:50%;
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  border:1.5px solid white;
+  box-shadow:0 0 4px #000;
+}
+.radar {
+  left:var(--pad);
+  bottom:var(--pad);
+  width:clamp(102px,10vw,148px);
+  height:auto;
+  border-radius:8px;
+  background:#080f19d9;
+  border:1px solid #536a85;
+  pointer-events:none;
+}
+#pilot-guide {
+  bottom:var(--pad);
+  left:50%;
+  transform:translateX(-50%);
+  text-align:center;
+  background:#080f19d9;
+  padding:10px 16px;
+  border-radius:6px;
+  color:#c1d3eb;
+  font-size:.8rem;
+  width:max-content;
+  max-width:calc(100% - 320px);
+  pointer-events:none;
+}
+#pilot-guide b { color:var(--paper); font:500 .8rem var(--mono); }
+.stick,.touch-guide { display:none; }
+.altitude {
+  bottom:var(--pad);
+  right:var(--pad);
+  display:grid;
+  gap:6px;
+}
+.altitude button { font:1.2rem var(--mono); }
+.flight.unavailable > :not(.flight-actions,p), .unavailable .flight-actions button:not(.land) { display:none; }
+.flight p { top:45%; margin:0 12%; }
+@media (pointer:coarse), (max-width:740px) {
+  .desktop-guide { display:none; }
+  .touch-guide { display:inline; }
+  .stick {
+    display:grid;
+    place-items:center;
+    bottom:60px;
+    left:var(--pad);
+    width:96px;
+    height:96px;
+    border-radius:50%;
+    background:#080f19aa;
+    border:1px solid #a4b7ce99;
+    touch-action:none;
+  }
+  .stick i {
+    width:36px;
+    height:36px;
+    border-radius:50%;
+    background:#bdd4ee99;
+    border:1px solid #d6e8ff;
+  }
+  .radar { bottom:180px; width:80px; }
+  #pilot-guide { max-width:100%; padding:6px; font-size:.72rem; bottom:10px; }
+  .altitude { bottom:60px; }
+  .altitude button { width:46px; height:46px; }
+}
+@media (max-width:740px) {
+  .flight-title { top:75px; max-width:calc(100% - 32px); }
+  .flight-title span { font-size:.72rem; }
+  .flight-actions { right:var(--pad); left:var(--pad); }
+  .flight .restart { margin-left:auto; }
+  .flight::after { background:linear-gradient(#050c18f0,transparent 35%,transparent 80%,#050c18de); }
+  .launch { top:5px; left:3vw; padding:0 9px; font-size:.78rem; min-height:32px; }
+}
+@media (max-height:490px) {
+  .flight-title { top:12px; max-width:calc(100% - 300px); }
+  .flight-actions { left:auto; top:12px; }
+  .radar { display:none; }
+  .stick,.altitude { bottom:12px; }
+  #pilot-guide { display:none; }
+}

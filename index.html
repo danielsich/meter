@@ -45,9 +45,9 @@
               <div class="tower">
                 <div class="inspect"></div>
                 <div class="rank" hidden>
-                  <button value="-1" aria-label="Previous tower">‹</button>
+                  <button value="-1" aria-label="Previous lot">‹</button>
                   <span></span>
-                  <button value="1" aria-label="Next tower">›</button>
+                  <button value="1" aria-label="Next lot">›</button>
                 </div>
               </div>
             </div>
@@ -64,8 +64,12 @@
                 </div>
               </div>
               <div class="city-scene">
-                <canvas tabindex="0" role="slider" aria-valuemin="1" aria-label="Select a tower by rank" aria-describedby="city-tip"></canvas>
+                <canvas tabindex="0" role="slider" aria-valuemin="1" aria-label="Select a lot by rank" aria-describedby="city-tip"></canvas>
                 <span class="pin" hidden></span>
+                <button class="launch" type="button" aria-haspopup="dialog" title="Fly through the skyline">
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 9 18 2l-7 16-2-7-7-2Z M9 11l9-9"/></svg>
+                  Fly
+                </button>
                 <div class="camera" role="group" aria-label="Camera">
                   <button value="out" title="Zoom out" aria-label="Zoom out">−</button>
                   <span class="zoom-level">100%</span>
@@ -79,7 +83,7 @@
             </div>
             <div class="city-caption">
               <span class="map-key"></span>
-              <span id="city-tip">Drag to orbit · Scroll or pinch to zoom · Click a tower to inspect</span>
+              <span id="city-tip">Drag to orbit · Scroll or pinch to zoom · Click a lot to inspect</span>
             </div>
           </div>
           <div id="timeline"></div>

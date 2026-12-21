@@ -44,26 +44,37 @@ and never uploads it. The deployed site has no way to publish personal data.
   includes the project ID in the URL fragment. Opening the link requires
   the matching data and removes the identifier from the address bar once found.
 
-- **Skyline** opens with one tower per project. Height uses the Projects
+- **Skyline** opens with one lot per project. Height uses the Projects
   totals for the current date, assistant and minimum session filters.
-  **Both** combines Claude Code and Codex. The selected tower shows each
+  **Both** combines Claude Code and Codex. The selected lot shows each
   assistant’s contribution. Amber windows represent Claude and blue windows
-  represent Codex. Switch to **Daily** for one tower per project, assistant
+  represent Codex. Switch to **Daily** for one lot per project, assistant
   and UTC day when daily records are available.
   Choose time, prompts, tokens, tool calls or file edits. **Linear** scales
   heights proportionally to the highest value. **Log** uses log(1 + value)
   to bring smaller totals into view. Both keep the same rankings and raw
-  values, with a two-pixel minimum for visible towers. Window colors reflect
-  the raw shares on both scales. A dash indicates missing assistant data.
+  values. The tallest building represents 100 stories. The story count is
+  rounded to the nearest whole floor after scaling. Positive values below
+  one story (1% of the maximum on Linear) become selectable pocket parks
+  with trees and reflecting pools. In orbit view, buildings have a six-pixel
+  minimum so the first floor stays visible. Window colors reflect the raw
+  shares on both scales. A dash indicates missing assistant data.
   Roof details and street lights are decorative. The map shows up to 192
   positive measurements, highest first. All records still count in the totals.
   Drag sideways to rotate or up and down to tilt. Scroll or pinch over the
   skyline to zoom (55% to 400%). Shift-drag or move two fingers together to
-  pan when zoomed in. Select a tower to inspect its numbers. The camera
+  pan when zoomed in. Select a lot to inspect its numbers. The camera
   buttons and +/− keys zoom in on the selected tower. With the city focused,
   use the arrow keys to step through ranks or Shift+arrows to rotate and tilt.
-  Home or Escape resets the view, End selects the last tower and Enter opens
+  Home or Escape resets the view, End selects the last lot and Enter opens
   the matching project. You can also click the selected project name.
+  Choose **Fly** to explore the same lots in perspective with WebGL 2.
+  **Play tour** follows a street through the city. Pause and resume the
+  tour or take over at any time. Use WASD to move, Q/E to descend or rise,
+  Shift to move faster and the arrow keys or a drag to look around.
+  On touchscreens, use the joystick and altitude buttons. Click or tap a
+  lot to inspect it, or press F to select the lot at the crosshair. Home
+  resets the flight. Escape returns to orbit with the last selection.
 - **Reports** groups ten core views and five optional views by subject.
   It follows the main date, assistant and session filters. When comparing two files, select either file or both.
   The sample includes both activity and human prompt timestamps.
@@ -185,7 +196,7 @@ and never uploads it. The deployed site has no way to publish personal data.
 - Load any `clockwork/v1`, `clockwork/v2`, or `clockwork/v3` file with the file picker or by dragging it onto the
   page. The file stays in your browser.
 
-The city uses an orthographic 3D projection on Canvas, including on devices
+The orbit view uses an orthographic 3D projection on Canvas, including on devices
 without WebGL. Charts use CSS, Canvas and inline SVG. Scrub the timeline with a
 pointer or the arrow keys to read a UTC date and duration. Missing data can
 hide optional views or show a note explaining what to export.
@@ -330,6 +341,9 @@ meter/
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
+│  ├─ flight.ts              # flight path, collision checks and lot selection
+│  ├─ flight-view.ts         # full-window controls and mini-map
+│  ├─ flight-renderer.ts     # WebGL 2 mesh and shaders (flight.vert and flight.frag)
 │  ├─ skyline-data.ts        # tower metrics, rank and plot layout
 │  ├─ skyline-scene.ts       # orthographic projection and hit testing
 │  ├─ skyline.ts             # city controls, inspector and camera
