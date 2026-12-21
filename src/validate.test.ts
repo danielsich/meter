@@ -253,3 +253,28 @@ test('structuralError rejects hostile and malformed shapes', () => {
     assert.match(err, pattern);
   }
 });
+
+test('chart inputs require real UTC days and finite measurements', () => {
+  const withDay = (date: string, minutes = 0) => ({
+    ...validExport,
+    projects: [{ ...validProject, daily: [{ date, minutes, prompts: 0 }] }],
+  });
+  assert.equal(structuralError(withDay('2024-02-29')), null);
+  for (const date of ['2026-02-29', '2026-13-01', '2026-04-31', '<em>1</em>', '']) {
+    assert.match(structuralError(withDay(date)) ?? '', /daily date/);
+  }
+  for (const minutes of [-1, Infinity, NaN]) {
+    assert.match(structuralError(withDay('2026-01-01', minutes)) ?? '', /minutes/);
+  }
+  assert.match(structuralError({
+    ...validExport, totals: { ...validExport.totals, sessions: '1' },
+  }) ?? '', /sessions/);
+});
+
+test('rejects invalid session bounds before rendering a scene', () => {
+  for (const end of [10, '60', Infinity, 1e15]) {
+    const sessions = [{ start: 20, end, minutes: 1, prompts: 1 }];
+    const file = { ...validExport, projects: [{ ...validProject, sessions }] };
+    assert.match(structuralError(file) ?? '', /session start or end/);
+  }
+});

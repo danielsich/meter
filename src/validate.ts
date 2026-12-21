@@ -35,16 +35,31 @@ export function escapeHtml(value: unknown): string {
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null;
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** clockwork 0.4+ adds `human_prompts` beside every `prompts` count; absent on older bundles. */
 function optionalCount(v: unknown): boolean {
-  return v === undefined || typeof v === 'number';
+  return v === undefined || count(v);
 }
 
 function count(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
+function validActivity(row: Record<string, unknown>): boolean {
+  return typeof row.minutes === 'number' && Number.isFinite(row.minutes) && row.minutes >= 0 &&
+    count(row.prompts);
+}
+
+function validDay(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const time = Date.parse(date);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date;
+}
+
+function validEpoch(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 8640000000000;
 }
 
 function reportError(entry: Record<string, unknown>, path: string): string | null {
@@ -147,21 +162,21 @@ const TOKEN_NUMBER_FIELDS = [
 ] as const;
 
 function tokenUsageError(value: unknown, path: string): string | null {
-  if (!isObject(value) || Array.isArray(value)) return `Field "${path}" must be an object.`;
+  if (!isObject(value)) return `Field "${path}" must be an object.`;
   for (const field of TOKEN_NUMBER_FIELDS) {
-    if (typeof value[field] !== 'number') {
+    if (!count(value[field])) {
       return `Field "${path}.${field}" must be a number.`;
     }
   }
   if (value.by_model !== undefined) {
     if (!Array.isArray(value.by_model)) return `Field "${path}.by_model" must be an array.`;
     for (const model of value.by_model as unknown[]) {
-      if (!isObject(model) || Array.isArray(model)) return `A "${path}.by_model" entry is not an object.`;
+      if (!isObject(model)) return `A "${path}.by_model" entry is not an object.`;
       if (typeof model.model !== 'string') {
         return `A "${path}.by_model" entry has a non-string "model".`;
       }
       for (const field of TOKEN_NUMBER_FIELDS) {
-        if (typeof model[field] !== 'number') {
+        if (!count(model[field])) {
           return `A "${path}.by_model" entry has a non-number "${field}".`;
         }
       }
@@ -214,6 +229,8 @@ export function structuralError(data: unknown): string | null {
       if (!optionalCount(totals.human_prompts))
         return `Field "totals.by_provider.${provider}.human_prompts" must be a number.`;
       const usageIssue = usageError(totals, `totals.by_provider.${provider}`);
+      if (!usageIssue && (!validActivity(totals) || !count(totals.sessions)))
+        return `Invalid minutes, prompts or sessions in totals.by_provider.${provider}.`;
       if (usageIssue) return usageIssue;
       if (totals.tokens !== undefined) {
         const error = tokenUsageError(totals.tokens, `totals.by_provider.${provider}.tokens`);
@@ -228,7 +245,10 @@ export function structuralError(data: unknown): string | null {
     if (typeof p.name !== 'string') return 'A project is missing a string "name".';
     if (p.provider !== undefined && typeof p.provider !== 'string')
       return 'A project\'s "provider" is not a string.';
+    if (p.path != null && typeof p.path !== 'string') return 'A project has an invalid path.';
     if (!isObject(p.totals)) return 'A project is missing its "totals" object.';
+    if (!validActivity(p.totals) || !count(p.totals.sessions))
+      return 'Invalid minutes, prompts or sessions in project totals.';
     const usageIssue = usageError(p, 'projects[]');
     if (usageIssue) return usageIssue;
     if (p.tokens !== undefined) {
@@ -241,6 +261,8 @@ export function structuralError(data: unknown): string | null {
       for (const e of p.daily as unknown[]) {
         if (!isObject(e)) return 'A "daily" entry is not an object.';
         if (typeof e.date !== 'string') return 'A "daily" entry has a non-string "date".';
+        if (!validDay(e.date)) return 'Invalid daily date. Expected a calendar date in YYYY-MM-DD format.';
+        if (!validActivity(e)) return 'Invalid minutes or prompts in a daily entry.';
         if (!optionalCount(e.human_prompts))
           return 'A "daily" entry has a non-number "human_prompts".';
         const usageIssue = usageError(e, 'projects[].daily[]');
@@ -255,22 +277,27 @@ export function structuralError(data: unknown): string | null {
       if (!Array.isArray(p.sessions)) return 'A project\'s "sessions" is not an array.';
       for (const s of p.sessions as unknown[]) {
         if (!isObject(s)) return 'A "sessions" entry is not an object.';
+        if (!validEpoch(s.start) || !validEpoch(s.end) || s.end < s.start)
+          return 'Invalid session start or end timestamp.';
+        if (!validActivity(s)) return 'Invalid minutes or prompts in a session.';
         if (!optionalCount(s.human_prompts))
           return 'A "sessions" entry has a non-number "human_prompts".';
       }
     }
     if (p.prompts !== undefined && !Array.isArray(p.prompts))
       return 'A project\'s "prompts" is not an array.';
-    if (Array.isArray(p.prompts) && p.prompts.some(t => !Number.isFinite(t) || Math.abs(t) > 8640000000000))
+    if (Array.isArray(p.prompts) && p.prompts.some(t => !validEpoch(t)))
       return 'A project has an invalid activity timestamp.';
     if (!optionalCount(p.totals.human_prompts))
       return 'A project\'s "totals.human_prompts" is not a number.';
     if (p.human_prompts !== undefined) {
       if (!Array.isArray(p.human_prompts)) return 'A project\'s "human_prompts" is not an array.';
       for (const ts of p.human_prompts as unknown[])
-        if (typeof ts !== 'number' || !Number.isFinite(ts) || Math.abs(ts) > 8640000000000)
+        if (!validEpoch(ts))
           return 'A project\'s "human_prompts" has a non-number entry.';
     }
   }
+  if (!validActivity(data.totals) || !count(data.totals.sessions))
+    return 'Invalid minutes, prompts or sessions in export totals.';
   return null;
 }
