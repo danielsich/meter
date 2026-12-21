@@ -4,8 +4,9 @@
 [![Deploy](https://github.com/danielsich/meter/actions/workflows/deploy.yml/badge.svg)](https://github.com/danielsich/meter/actions/workflows/deploy.yml)
 [![Live](https://img.shields.io/badge/live-meter.danielsich.com-blue)](https://meter.danielsich.com)
 
-A static dashboard for the [clockwork CLI](https://github.com/danielsich/clockwork).
-It displays clockwork exports in a Vite and TypeScript frontend.
+A static survey map for the [clockwork CLI](https://github.com/danielsich/clockwork).
+It turns a clockwork export into a 3D landscape you can turn, zoom and read,
+built with Vite, TypeScript and Three.js.
 GitHub Actions deploys the compiled site to GitHub Pages. This repository does
 not contain the clockwork CLI itself.
 
@@ -15,9 +16,9 @@ The public site contains synthetic data. On each build,
 `scripts/prepare-data.mjs` generates a valid `clockwork/v3` sample with synthetic
 token, model, tool, and skill usage
 (`provider: "sample"`) relative to the build date. This keeps the streaks and
-activity calendar current without bundling real activity data. The sample
-includes two assistants across four fictional projects with varied session times. You can explore
-the sample and its filters. Open your own export to enable **Play recap**.
+map current without bundling real activity data. The sample includes two
+assistants across four fictional projects with varied session times. You can
+explore the sample and its filters, then open your own export.
 
 You can still view your own export in the browser. See
 [Load your own export](#load-your-own-export). The browser reads the file locally
@@ -28,132 +29,57 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
-- **Explore** has ten core views and five optional views. Choose a view below the timeline or collapse
-  the section to go straight to Projects. It follows the main date, assistant
-  and session filters. When comparing two files, select either file or both.
-  The sample includes both activity and human prompt timestamps.
-- **Multitrack** opens on the busiest local day by record count. Use the
-  calendar to jump to the latest or busiest day. The arrows skip inactive
-  days. Play or
-  scrub the day and adjust the idle gap to regroup records on each track.
-  This control only affects the replay. The sum of track spans can exceed
-  elapsed time. Overlap counts time covered by two or more spans once.
-  Single records have zero span, even when Clockwork credits a minute.
-- **Autonomy** counts other records after each human prompt on the same
-  project and assistant, ending at the next prompt or idle break. The
-  **Look, no hands** recap card uses the longest run by record count.
-  Other records include tool results. The gaps cannot establish how long
-  the assistant was working. For records tied to the second, human prompts
-  come first. Both timestamp arrays require a raw Clockwork 0.4+ export.
-- **Switches** follows consecutive prompts within the idle threshold on
-  the same local day. **Tool network** connects projects to tools by calls.
-  Pick either end of a ribbon to filter. Both diagrams show the strongest
-  12 links and list every matching link below. Cross-assistant projects
-  match by path. Anonymized exports keep the tracks separate.
-- **Fingerprint** compares assistants or date ranges and saves a radar
-  chart as PNG. **Then vs. now** compares the first and last 30 active
-  days, shortening both groups equally for smaller histories. Custom dates
-  use UTC. Night prompts use local time from 23:00 to 05:00.
-- **Token anatomy** shows token mix, model share, cache reuse, tokens per
-  prompt and Codex reasoning share. Uncheck cache reads to inspect smaller
-  categories. Cache reuse and reasoning share open with a close-up scale.
-  Choose **0–100%** for the full range. Gaps indicate missing measurements.
-  **Project lifecycles** and **Skill evolution** expand to show
-  leading tools, model changes, skill initiators and co-use by project-day.
-  Daily usage cannot be attributed to individual sessions. Select All under
-  Sessions for these details.
-- **Prompt clock** plots prompts in local time as a vinyl record, daily
-  spiral, assistant rings, constellation or weekday rings. Save PNG exports
-  the chosen artwork without project names.
-- **File edits**, **Context**, **Latency** and **Subagents** appear when the
-  corresponding report is included. They open on **All projects** with a
-  ranked comparison. Choose a project from the list or search the menu to
-  narrow the report to a project or assistant. Inspect recorded UTC days
-  with the pointer, touch or arrow keys. A single day gets a summary.
-  File edits group changes by extension, including on anonymized exports.
-  File lists require All time. Shell edits may be missing. Window utilization is
-  available for Codex and subagent counts by type for Claude. These reports
-  describe aggregate activity and do not contain individual turns or parent
-  links between agents.
-- **Tool retries** shows when Claude immediately called the same tool
-  after a flagged error, including declined calls. Select a track or tool
-  to see daily counts and the share of reported calls that were retries.
-  A retry can follow an error from a previous day. Codex reports neither
-  errors nor retries and is excluded from the share.
-- Expand a project to sort days by edits, lines added or deleted, retries,
-  context, compactions, response times or Claude subagent activity. A dash
-  means the source did not report that measurement for the day.
-- **Play recap** turns the filtered export into up to 35 illustrated cards.
-  Clockwork 0.6 adds cards for recorded edits, context, response times,
-  subagents and retries. They omit file paths and custom agent names.
-  With Clockwork 0.5.0, **Behind the mixing desk** shows the four leading tools
-  and peak call day. **Your signature skill** stamps the most-used skill’s first
-  and last dates on a ticket. **Who hit play?** splits skill uses by initiator.
-  Open the track counter to pick a chapter by name. Available chapters depend
-  on the export detail and filters. The fastest hour uses a rolling 60-minute
-  window. Last call looks for local session endings from 11 pm to 5 am.
-  Daily summaries use UTC.
-- **Overdub** counts time with at least two project or assistant tracks running
-  at once. **Call and response** compares tool calls with prompts, with a peak
-  day calculated across projects. **The medley** follows project switches on
-  the day with the most distinct projects. **Gold record** finds the latest
-  prompt milestone in the selected range.
-- **Lineup change** finds the most recent switch in token leader between
-  consecutive Monday-based weeks. **Who plays where** shows where each
-  assistant has its largest share of project time. **New in the set** checks
-  first use against the available export history and ranks skills by days used.
-  **Remastered** compares the latest 30 days with the previous 30 when enough
-  history is available. Assistant and session filters apply to both windows.
-- **Hear your mix** plays up to 32 calendar days ending on the last day with
-  logged time. Each day is a beat, with rests for days off and louder notes
-  for longer days. The eight busiest projects per day get voices. Web Audio
-  runs locally and starts only when you press the button.
-- **Your cassette & persona** closes the recap. The label turns local prompt
-  hours (or session starts) into seven ribbons, Monday through Sunday.
-  Tap either side, swipe, use the arrow keys or jump to a progress segment.
-  The final persona omits project names. Choose **Tracklist** to reveal the top
-  five projects by time. **Save PNG** saves only the current side.
-- Tempo measures prompts per logged hour. The longest session uses local
-  clock times. A breakout compares the first and last thirds of the active
-  date span in UTC. Each window needs at least two active days and an hour
-  of work, and the winning project's share must rise by at least 20 percentage points.
+meter draws the export as a **block diagram**, the cut-away landscape from a
+geology textbook, read like a printed survey sheet.
 
-- Activity defaults to the last 12 weeks. Use its timeframe selector to change
-  streaks, active days, the calendar, hourly prompts and session rhythm together.
-  The main date filter also sets Activity’s timeframe. Changing it inside
-  Activity leaves the rest of the dashboard, recap and PNG export unchanged.
-  Assistant and session filters still apply.
-- Projects share one time scale and are sorted by time logged. **Export PNG**
-  saves the visible project rows with the date, assistant and minimum session
-  filters, including both sides of a comparison.
-- **Tool calls** shows call share and flagged errors. Codex errors are unknown,
-  so combined error counts cover Claude only. **Skill uses** separates your
-  requests from Claude and estimated automatic Codex uses. Expand a skill for
-  first and last use in UTC. Both views follow date and assistant filters and
-  appear inside project rows. Set Sessions to All to see them, since Clockwork
-  reports this data by day and omits it from individual sessions.
-- **Token usage** shows a **Trend** line for each model or provider. Switch
-  to **Share** for a donut chart of the same range or pinned period. The list
-  ranks models or providers by the displayed token count. Select a name to
-  highlight it. Use **Linear** to compare token counts or **Log** to compare ratios.
-  Zero counts appear as gaps on the log scale.
-- Drag across the chart to zoom, or pin a point and choose **Zoom to week**.
-  Move or resize the window below the chart to explore other dates. **All**
-  restores the dashboard’s selected range. Up to 31 days, each point represents
-  one UTC day. Longer ranges use weeks starting on Monday. Arrow keys move the
-  cursor or a focused range handle. Escape clears a pinned point, then resets zoom.
-  Tokens without a model label appear as **Unattributed** when other labels exist.
-- Open any project row with a mouse or keyboard to see its stats, daily chart,
-  and hourly activity.
-- The hourly prompt chart and session rhythm use local time. The calendar uses UTC. The hourly chart needs a `--detail raw`
-  export, which is clockwork's default. Lighter exports show a short explanation.
-- Load any `clockwork/v1`, `clockwork/v2`, or `clockwork/v3` file with the file picker or by dragging it onto the
-  page. The file stays in your browser.
-
-The charts use CSS and inline SVG. Scrub the timeline with a pointer or the
-arrow keys to read a date and duration. The cassette uses a locally bundled,
-lazy-loaded Three.js scene on WebGL 2 devices and a flat canvas preview elsewhere. If an export omits a field, meter hides the affected view and
-explains what data it needs.
+- **Ridges** are project entries (one per project and assistant), largest at
+  the back. Time runs west to east, one step per UTC day. Height follows the
+  **Height** setting: time logged, prompts you sent, or tokens. Heights are
+  smoothed between days so ridges read as terrain. Contour lines count in the
+  chosen unit, with the interval in the map collar and every fifth line heavier.
+  More than 16 project entries fold the smallest into one "Other projects" ridge.
+- **Trails** run along each ridge, dashed in ochre for Claude and teal for Codex.
+- **Strata** on the front cut face show each UTC day's tokens by model, most
+  used model at the base. Deeper deposits mean more tokens (square root
+  scale). Without per-model daily data they show token kinds instead.
+- **Rivers** in the valleys widen with lines added and deleted (file edits).
+  **Forest** grows denser with tool calls, and **scree** piles up where calls
+  were flagged as errors. **Flags** stand on each skill's busiest cell, the most
+  used named like places. **Settlements** show subagent spawns, up to three
+  houses a day. **Fault lines** notch the crest on days with a context
+  compaction. **Clouds** hang over days whose mean turn time was above the
+  sheet's median. **Stakes** (off by default) mark sessions at their start,
+  taller for longer sessions; select one to read its local and UTC times.
+- **Light** falls from the visitor's busiest local prompt hour, read as a clock
+  face. Without raw prompt times it falls from the north-west, as on printed
+  relief maps.
+- Select any spot, or focus the map and use the arrow keys, to read one project
+  on one UTC day in the **Reading** panel: time, prompts, sessions started,
+  tokens by kind and model, tools with errors and retries, skills by initiator,
+  edits, context and compactions, turn times and subagents. With nothing
+  selected it reads the whole sheet. A magenta survey pin marks the cell.
+- Filter by assistant (combined exports only) and by UTC days: All, the last
+  90, 30 or 7 days of the export, or a custom range. Ranges end on the export's
+  last recorded day, not today.
+- The **Key** explains every symbol and turns layers on and off. A block the
+  export lacks is disabled with the clockwork option that adds it.
+- The **Field book** below the map has every number as tables: export notes and
+  which blocks are present, projects, a daily ledger, tokens per model, tools,
+  skills, most edited files, context, latency, subagents, sessions and prompts
+  by local hour. It is also the route to the data without WebGL or with a
+  screen reader.
+- **Save PNG** saves the current view with its date range and contour interval.
+  Project and skill names are HTML labels and stay out of the image.
+- Drag to turn, scroll or pinch to zoom, right-drag to pan. Keyboard: arrows
+  move the cursor, Shift+arrows turn the view, + and − zoom, Home and End jump to
+  the first and last day, Page Up and Page Down move a week, Escape clears.
+- Daily figures use UTC days. Session times, first and last seen, skill
+  first and last use and prompt hours use the visitor's local time zone, and
+  the copy says which.
+- The 3D scene (Three.js) loads lazily after the page renders. It needs WebGL 2;
+  without it the map area says so and links to the field book. With
+  `prefers-reduced-motion` the landscape appears without the rising animation
+  and the camera moves without inertia.
 
 ## Load your own export
 
@@ -164,7 +90,7 @@ public site:
 - Or drag a `.json` file anywhere onto the page.
 
 The browser reads the file with the File API and does not upload it to a server
-or GitHub. It replaces the current data for that tab. Select **Sample data** to
+or GitHub. It replaces the current data for that tab. Select **Back to sample** to
 return to the built-in sample. If the file does not use a supported clockwork
 schema, meter explains the problem instead of trying to render it.
 
@@ -179,14 +105,13 @@ Version 0.6 also supports `--files`, `--context`, `--latency` and `--agents`.
 Use `--anonymize` to replace file paths with hashes that retain extensions.
 Review tool names, skill names and agent types before sharing an export.
 
-Replace `both` with `claude` or `codex` to export one provider. Check the
-current card before sharing a PNG. Tool and skill names can identify private
-workflows even in anonymized exports.
+Replace `both` with `claude` or `codex` to export one provider. Tool and skill
+names can identify private workflows even in anonymized exports.
 
 ## Local development
 
 Use Node.js 24 as in the deployment workflow. The sample generator imports
-the same TypeScript aggregation code as the dashboard.
+the same TypeScript aggregation code as the map.
 
 ```bash
 npm install       # first run; also creates package-lock.json (commit it)
@@ -283,32 +208,32 @@ they cannot be reconstructed. Latency uses the turn's UTC start date.
 
 ```
 meter/
-├─ index.html                # Vite entry
+├─ index.html                # page shell, symbol sprite, key/map/reading layout
 ├─ vite.config.ts            # base: '/', build-time CSP injection
 ├─ tsconfig.json             # strict vanilla-ts
 ├─ package.json
 ├─ public/
 │  ├─ privacy.html           # GDPR Art. 13 privacy notice
 │  ├─ imprint.html           # § 18(1) MStV / § 5 DDG imprint
-│  ├─ licenses.html          # Three.js and font licences
-│  ├─ fonts/                 # self-hosted Space Grotesk + JetBrains Mono
+│  ├─ licenses.html          # Three.js, Vite and font licences
+│  ├─ fonts/                 # self-hosted JetBrains Mono
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
-│  ├─ main.ts                # data loading, filters, and UI coordination
-│  ├─ explore.ts             # workflow view selection and availability
-│  ├─ explore-data.ts        # track intervals, transitions and metrics
-│  ├─ explore-events.ts      # day replay, prompt gaps and ribbon diagrams
-│  ├─ explore-history.ts     # token, project and skill timelines
-│  ├─ explore-reports.ts     # file, context, latency and agent reports
-│  ├─ explore-controls.ts    # searchable menus and local replay calendar
-│  ├─ explore-trend.ts       # interactive UTC charts and scale calculations
-│  ├─ explore-art.ts         # prompt posters and period comparisons
-│  ├─ charts.ts              # activity and per-day chart rendering
-│  ├─ projects.ts            # project rows, drill-downs, and deep-links
-│  ├─ display.ts             # number, date, duration, and scale helpers
-│  ├─ export-png.ts          # canvas-based PNG export
-│  ├─ stats.ts               # streaks, ranges, aggregation
-│  ├─ styles.css             # dark-mode styling
+│  ├─ main.ts                # loading, filters, key, keyboard and PNG export
+│  ├─ survey.ts              # ridges × UTC days, cell summaries, heightfield, strata
+│  ├─ blocks.ts              # which export blocks are present and the flag that adds each
+│  ├─ readout.ts             # the Reading panel (cell, session, whole sheet)
+│  ├─ fieldbook.ts           # the Field book tables
+│  ├─ fmt.ts                 # number, duration and UTC/local date formatting
+│  ├─ map/scene.ts           # Three.js block diagram (lazy-loaded)
+│  ├─ map/palette.ts         # survey colours shared by scene and key
+│  ├─ stats.ts               # filters, token sums, ranges
+│  ├─ report-data.ts         # 0.6 files/context/latency/agents aggregation
+│  ├─ usage.ts               # tool and skill aggregation
+│  ├─ normalize.ts           # human_prompts normalization
+│  ├─ validate.ts            # schema and shape validation, escaping
+│  ├─ display.ts             # number and date helpers
+│  ├─ styles.css             # survey sheet styling
 │  └─ clockwork.ts           # ClockworkExport / ClockworkProject types
 ├─ scripts/prepare-data.mjs  # generates the synthetic sample into public/
 └─ .github/workflows/deploy.yml

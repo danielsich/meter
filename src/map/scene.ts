@@ -224,6 +224,25 @@ export function createScene(host: HTMLElement, options: SceneOptions) {
   const world = new THREE.Group();
   scene.add(world);
 
+  // The survey pin marks the cell being read: a magenta staff with a head.
+  const pin = new THREE.Group();
+  const pinMaterial = new THREE.MeshBasicMaterial({ color: palette.survey });
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 6), pinMaterial);
+  staff.position.y = 0.45;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), pinMaterial);
+  head.position.y = 0.92;
+  pin.add(staff, head);
+  pin.visible = false;
+  scene.add(pin);
+  let pinCell: Cell | null = null;
+  function placePin() {
+    pin.visible = !!pinCell && !!survey && pinCell.row < survey.ridges.length && pinCell.day < survey.dates.length;
+    if (!pin.visible || !pinCell) return;
+    const x = toWorldX(pinCell.day + 0.5);
+    const z = toWorldZ(pinCell.row);
+    pin.position.set(x, groundY(x, z), z);
+  }
+
   const uniforms = {
     uMix: { value: 1 },
     uRise: { value: 1 },
@@ -334,6 +353,7 @@ export function createScene(host: HTMLElement, options: SceneOptions) {
     for (const f of groundLabels) {
       f.obj.position.y = groundY(f.x, f.z) + f.above;
     }
+    placePin();
   }
 
   function clearWorld() {
@@ -985,6 +1005,8 @@ export function createScene(host: HTMLElement, options: SceneOptions) {
     },
     setCursor(cell: Cell | null) {
       uniforms.uCursor.value.set(cell ? cell.day : -1, cell ? cell.row : -1);
+      pinCell = cell;
+      placePin();
       dirty = true;
     },
     /** Keep a keyboard-selected cell in view without moving the camera wildly. */

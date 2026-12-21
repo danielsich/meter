@@ -1,9 +1,10 @@
 # AGENTS.md — meter
 
-meter is a static dashboard for exports from the
+meter is a static survey map for exports from the
 [clockwork CLI](https://github.com/danielsich/clockwork) (`clockwork/v1`, `v2`,
-`v3`). It is vanilla TypeScript + Vite with no UI framework. The only runtime
-dependency is Three.js, which is lazy-loaded for the cassette scene. GitHub Actions
+`v3`). It is vanilla TypeScript + Vite with no UI framework. Runtime
+dependencies are Three.js (lazy-loaded for the 3D block diagram) and three
+Fontsource font packages that are bundled, not fetched. GitHub Actions
 deploys it to GitHub Pages at meter.danielsich.com. README.md is the source of
 truth for features and the data contract. Keep it in sync when behaviour changes.
 
@@ -39,12 +40,13 @@ on every push to `main`. Before saying a change is done, run both `npm test` and
   reports. If an export lacks the data, hide the view and say which
   export flag would provide it. Unsupported schemas get a clear error, not a crash
   (`src/validate.ts`, `src/upload.ts`).
-- **Use the right time basis.** Calendar and daily summaries use UTC. Hourly
-  prompts, session rhythm, prompt clock and "last call" use local time. Copy
-  that mentions a time should say which basis it uses.
-- **Shared PNGs and recap cards must not leak private data.** They omit file
-  paths and custom agent names. The persona card hides project names unless
-  the user reveals the tracklist.
+- **Use the right time basis.** Map columns, the daily ledger and every
+  daily summary use UTC days. Session times, first/last seen, skill first/last
+  use, prompt hours and the sun direction use local time. Copy that mentions a
+  time should say which basis it uses.
+- **Saved PNGs must not leak names.** Save PNG captures only the WebGL canvas
+  plus date range and contour interval. Project, skill and date labels are
+  HTML (CSS2DRenderer) and stay out of the image. Keep it that way.
 - Legal pages (`public/privacy.html`, `imprint.html`, `licenses.html`) and
   `docs/compliance.md` make promises about data handling. If a change affects
   what is processed or bundled, flag that these pages need review. Update
@@ -56,17 +58,15 @@ on every push to `main`. Before saying a change is done, run both `npm test` and
 | --- | --- |
 | Types, schema, normalization | `clockwork.ts`, `normalize.ts`, `validate.ts`, `upload.ts` |
 | Filters, aggregation | `stats.ts`, `usage.ts`, `report-data.ts`, `display.ts` |
-| Dashboard shell | `main.ts`, `styles.css`, `fonts.css` |
-| Charts | `charts.ts`, `token-chart.ts`, `token-zoom.ts`, `usage-view.ts` |
-| Projects | `projects.ts`, `project-rows.ts`, `export-png.ts` |
-| Explore (15 views) | `explore.ts`, `explore-*.ts`, `explore.css` |
-| Recap | `recap.ts`, `recap-insights.ts`, `recap-view.ts`, `recap-art.ts`, `recap-sound.ts` |
-| Cassette | `cassette.ts`, `cassette-art.ts`, `cassette-scene.ts` (Three.js, WebGL 2, with a canvas fallback) |
+| Survey layout (pure) | `survey.ts` (ridges × UTC days, cell summaries, heightfield, strata), `blocks.ts` |
+| Shell, controls, key | `main.ts`, `styles.css`, `index.html` (SVG symbol sprite) |
+| Reading panel, field book | `readout.ts`, `fieldbook.ts`, `fmt.ts` |
+| 3D block diagram | `map/scene.ts` (Three.js, WebGL 2, custom terrain shader, CSS2D labels), `map/palette.ts` |
 
 Tests sit next to their modules as `*.test.ts`. Put logic in pure, testable
-modules such as `*-data.ts`, `stats.ts` and `recap-insights.ts`, and keep DOM
-rendering in the view modules. The sample generator imports the same
-aggregation code as the dashboard, so changes to aggregation also change the sample.
+modules such as `survey.ts`, `blocks.ts` and `stats.ts`, and keep DOM and
+Three.js code in the view modules. The sample generator imports the same
+aggregation code as the map, so changes to aggregation also change the sample.
 
 This repo has a graphify knowledge graph in `graphify-out/` (git-ignored). For
 codebase questions, try `graphify query "<question>"` first. After code changes,
@@ -74,44 +74,54 @@ run `graphify update .` to refresh it.
 
 ## Visual identity
 
-The identity is already established, so extend it rather than replacing it. The
-theme is a **measuring instrument and recording studio**. The dashboard is the
-instrument casing, and the recap is a mixtape with tracks, sides, a tracklist
-and a cassette.
+The theme is a **survey sheet**: the export drawn as a geologist's block
+diagram and read like a printed topographic map. The page is the map sheet,
+the left column its key, the right column the surveyor's reading, and the
+tables below the field book.
 
-- **Palette** (`src/styles.css` `:root`). Casing: `--ink #0d0f15`,
-  `--panel #151821`, `--channel #202430`, `--line #2a2e3b`. Labels:
-  `--paper #f3f5fc`, `--muted #a0a9bf`. The reading: `--accent #7f9fff` and
-  `--accent-hi`. Secondary data in verdigris: `--patina #64b6a4`, `--model`,
-  `--fresh`. Calendar and heatmap cells use the `--lvl-0…4` ramp. Use these
-  tokens and don't add new hex values without a reason.
-- **Type.** Space Grotesk (`--display`) for UI and headings. JetBrains Mono
-  (`--mono`) for numbers, dates and data labels. Both are self-hosted in
-  `public/fonts/`.
-- **Signature.** The interactive recap and cassette is the bold element. The
-  rest of the dashboard stays quiet, dense and readable.
-- **Charts** are CSS and inline SVG, not a chart library. Each needs keyboard
-  scrubbing and a text readout.
-- Avoid generic AI-looking defaults: the SaaS hero with gradient blobs and
-  feature cards, cream-plus-serif-plus-terracotta, black-plus-acid-green,
-  decorative 01/02/03 markers, and fade-in-on-scroll on everything.
+- **Palette** (`src/styles.css` `:root`, mirrored in `src/map/palette.ts`).
+  Map paper `--paper #e9ece6`, sheet `--sheet #f4f6f1`, ink `--ink #1e2521`
+  with `--ink-2`/`--ink-3`. Contour brown `--contour #8b5e34`, water
+  `--water #2e6ea6`, forest `--forest #3f5c3a`. Survey magenta
+  `--survey #c0177a` is reserved for selection, focus and the survey pin.
+  Assistants: `--claude #b07a2f` (ochre), `--codex #3f7484` (teal). Strata use
+  the earth tones in `palette.strata`. Don't add new hex values without a reason.
+- **Type.** Barlow Condensed (`--label`) for UI labels, buttons and headings,
+  set like map lettering. Barlow (`--body`) for running text. Source Serif 4
+  italic (`--feature`) for named features: project ridges, skills, titles,
+  as hydrography and place names are set on maps. JetBrains Mono (`--mono`) for
+  numbers and dates. All self-hosted (Fontsource bundles and `public/fonts/`).
+- **Signature.** The cut-away block with token strata on its face. Everything
+  else stays quiet: flat panels, ink rules, no shadows on UI.
+- **Map vocabulary.** Each export block has one feature: ridges (projects,
+  height by metric), trails (assistant), strata (tokens by model), rivers
+  (file edits), forest (tool calls), scree (tool errors), flags (skills),
+  settlements (subagents), fault lines (compactions), clouds (slow turns),
+  stakes (sessions), light (busiest local hour). Add new data as a new
+  feature with a key entry, a readout section and a field-book table.
+- Avoid generic AI-looking defaults: neon wireframe terrain, glowing bars on
+  black, the SaaS hero with gradient blobs and feature cards,
+  cream-plus-serif-plus-terracotta, decorative 01/02/03 markers, and
+  fade-in-on-scroll on everything.
 
 ## UI quality floor
 
 - Responsive down to mobile.
 - Visible `:focus-visible` states, and every interaction reachable by keyboard
   (arrow keys on scrubbers and range handles, Escape to clear or reset).
-- Respect `prefers-reduced-motion` in both CSS and JS. Existing code checks it
-  in `recap-view.ts`, `cassette-scene.ts` and `token-chart.ts`. Use motion
-  for one deliberate moment, not as ambient decoration.
-- Watch selector specificity in `styles.css` and `explore.css`, especially for
-  padding and margin.
-- Audio (`recap-sound.ts`, Web Audio) starts only after an explicit click.
+- Respect `prefers-reduced-motion` in both CSS and JS. `map/scene.ts` skips
+  the rising landscape and camera inertia when it is set. Motion is one
+  deliberate moment (the land rising, or morphing when Height changes), not
+  ambient decoration.
+- Every 3D feature must also be reachable as text: the Reading panel follows
+  the keyboard cursor, and the field book works without WebGL.
+- Watch selector specificity in `styles.css`, especially for padding and margin.
+- There is no audio. If any is added, it starts only after an explicit click.
 
 ## Copy
 
-- Write from the user's side, naming what they do: "Open export", "Play recap",
-  "Save PNG". Keep labels consistent across a flow.
+- Write from the user's side, naming what they do: "Open export", "Back to
+  sample", "Save PNG", "Reset view". Keep labels consistent across a flow.
 - Be plain and specific, without marketing language. State the limits of the
   data honestly. For example, gaps between records can't establish how long
   the assistant was working.
