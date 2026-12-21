@@ -1,7 +1,7 @@
 import type { ClockworkExport } from './clockwork';
 import type { DateFilter } from './stats';
-import { formatBytes, layerIds, layers, measureLayers, type LayerId } from './anatomy';
-import { coreHorizontal, coreVertical, mineral } from './core';
+import { formatBytes, layers, measureLayers, type LayerId } from './anatomy';
+import { layerStack, mineral } from './core';
 import { exposureFindings } from './exposure';
 import { glossary } from './glossary';
 import { findingHTML, sectionHTML } from './sections';
@@ -39,8 +39,8 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
     root.innerHTML = `<style>${styles}</style>
       <div class="shell">
         <aside class="core-col" aria-label="Jump to a layer">
-          <div class="core" id="core"></div>
-          <div class="nav"><button id="overview">↑ Overview</button>
+          <div class="core" id="core" role="group" aria-label="Export layers">${layerStack(measures)}</div>
+          <div class="nav"><button id="overview">↑ Back to top</button>
             <button type="button" id="lens" aria-pressed="false" title="Highlight sensitive fields">Privacy lens</button>
           </div>
         </aside>
@@ -49,10 +49,10 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
           <header class="intro">
             <div class="kicker">${sample ? 'Synthetic sample' : 'Local file'} &nbsp; / &nbsp; ${e(raw.schema)}</div>
             <h2>Export anatomy</h2>
-            <p>Select a layer to explore its charts and the JSON behind them. Point to a JSON field to highlight its data.</p>
+            <p>Choose a layer to see the JSON behind each chart. Thicker layers take up more space.</p>
             <div class="metrics">
               <div><strong>${formatBytes(total)}</strong>Compact JSON</div>
-              <div><strong>${present.length} <small>/ ${measures.length}</small></strong>Layers present</div>
+              <div><strong>${present.length} <small>/ ${measures.length}</small></strong>Layers in file</div>
               <div><strong>${raw.projects.length}</strong>Project records</div>
             </div>
             <div class="strip" role="group" aria-label="Layer sizes">${present.map(m =>
@@ -60,8 +60,8 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
             ).join('')}</div>
           </header>
           <details class="exposure" id="exposure">
-            <summary><span>What this file reveals</span><span class="counts">${identifies} can identify you · ${habits} reveal habits</span></summary>
-            <p>Check these fields before sharing. The privacy lens highlights sensitive values without hiding them.</p>
+            <summary><span>Before you share</span><span class="counts">${identifies} identifying ${identifies === 1 ? 'field' : 'fields'} · ${habits} activity ${habits === 1 ? 'pattern' : 'patterns'}</span></summary>
+            <p>The privacy lens highlights these details but leaves them visible. Check your screenshot or file before sharing it.</p>
             <ul class="findings">${findings.map(f => findingHTML(f,true)).join('')}</ul>
           </details>
           ${filters ? `<p class="filter-note">Charts · ${filters}<br>Layer sizes, JSON and privacy findings cover the full file.</p>` : ''}
@@ -74,7 +74,7 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
         root.querySelector<HTMLButtonElement>('[data-index][aria-pressed=true]')?.focus();
       };
     });
-    cleanup = wire(root, measures);
+    cleanup = wire(root);
   }
   return {
     show() { if (!cleanup) showFile(0); },
@@ -82,10 +82,13 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
   };
 }
 
-function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
+function wire(root: ShadowRoot) {
   const $ = (id: string) => root.getElementById(id)!;
-  let active: LayerId | null = null;
-  $('overview').onclick = () => window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+
+  $('overview').onclick = () => {
+    markActive(null);
+    window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
   $('lens').onclick = () => {
     const on = root.querySelector('.shell')!.classList.toggle('uv');
     $('lens').setAttribute('aria-pressed',String(on));
@@ -94,19 +97,6 @@ function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
   root.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach(button => {
     button.onclick = () => goTo(button.dataset.jump!);
   });
-  function renderCore() {
-    const box = $('core');
-    if (narrow.matches) {
-      box.innerHTML = coreHorizontal(measures) + '<p class="core-cap" aria-live="polite">Tap a layer to jump to it</p>';
-    } else {
-      const h = Math.max(520, Math.round((box.clientHeight || 700) * (300 / (box.clientWidth || 300))));
-      box.innerHTML =
-        coreVertical(measures, h - 64) +
-        `<p class="core-legend">Layer thickness scales with √bytes. Hatched layers are missing.</p>`;
-    }
-    markActive(active);
-  }
-
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries)
@@ -117,18 +107,22 @@ function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
   root.querySelectorAll<HTMLElement>('.layer').forEach((s) => observer.observe(s));
 
   function markActive(id: LayerId | null) {
-    active = id;
-    root.querySelectorAll('.stratum').forEach((g) => g.classList.toggle('is-active', (g as SVGElement).dataset.layer === id));
-    const cap = root.querySelector('.core-cap');
-    if (cap && id) {
-      const m = measures.find((x) => x.id === id);
-      cap.innerHTML = `<i style="background:${mineral[id]}"></i>${e(layers[id].title)} <span>${m?.present ? formatBytes(m.bytes) : 'absent'}</span>`;
+    for (const row of root.querySelectorAll<HTMLButtonElement>('.stratum')) {
+      if (row.dataset.layer !== id) {
+        row.removeAttribute('aria-current');
+        continue;
+      }
+      row.setAttribute('aria-current', 'location');
+      const list = row.parentElement!;
+      if (narrow.matches) list.scrollLeft = row.offsetLeft - (list.clientWidth - row.offsetWidth) / 2;
+      else if (list.scrollHeight > list.clientHeight) list.scrollTop = row.offsetTop - list.clientHeight / 2;
     }
   }
 
   function goTo(id: string) {
     const target = root.getElementById(`layer-${id}`);
     if (!target) return;
+    markActive(id as LayerId);
     target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     target.querySelector<HTMLElement>('h2')?.setAttribute('tabindex', '-1');
     target.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
@@ -184,28 +178,23 @@ function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
 
   const core = $('core');
   core.addEventListener('click', (ev) => {
-    const g = (ev.target as Element).closest<SVGElement>('.stratum');
+    const g = (ev.target as Element).closest<HTMLButtonElement>('.stratum');
     if (g) goTo(g.dataset.layer!);
   });
   core.addEventListener('keydown', (ev) => {
-    const g = (ev.target as Element).closest<SVGElement>('.stratum');
+    const g = (ev.target as Element).closest<HTMLButtonElement>('.stratum');
     if (!g) return;
-    if (ev.key === 'Enter' || ev.key === ' ') {
+    if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(ev.key)) {
       ev.preventDefault();
-      goTo(g.dataset.layer!);
-    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-      ev.preventDefault();
-      const all = [...core.querySelectorAll<SVGElement>('.stratum')].sort(
-        (a, b) => layerIds.indexOf(a.dataset.layer as LayerId) - layerIds.indexOf(b.dataset.layer as LayerId),
-      );
+      const all = [...core.querySelectorAll<HTMLButtonElement>('.stratum')];
       const i = all.indexOf(g) + (ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : -1);
       all[Math.max(0, Math.min(all.length - 1, i))]?.focus();
     }
   });
   const pointSection = (id: string | undefined, on: boolean) =>
     root.getElementById(`layer-${id}`)?.classList.toggle('is-pointed', on);
-  core.addEventListener('pointerover', (ev) => pointSection((ev.target as Element).closest<SVGElement>('.stratum')?.dataset.layer, true));
-  core.addEventListener('pointerout', (ev) => pointSection((ev.target as Element).closest<SVGElement>('.stratum')?.dataset.layer, false));
+  core.addEventListener('pointerover', (ev) => pointSection((ev.target as Element).closest<HTMLButtonElement>('.stratum')?.dataset.layer, true));
+  core.addEventListener('pointerout', (ev) => pointSection((ev.target as Element).closest<HTMLButtonElement>('.stratum')?.dataset.layer, false));
 
   const log = $('log');
   log.addEventListener('pointerover', (ev) => {
@@ -216,7 +205,7 @@ function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
     const tip = t.closest('[data-tip]');
     if (tip) readout(tip);
     const id = section?.dataset.layer;
-    root.querySelectorAll('.stratum').forEach((g) => g.classList.toggle('is-hover', (g as SVGElement).dataset.layer === id));
+    root.querySelectorAll('.stratum').forEach((g) => g.classList.toggle('is-hover', (g as HTMLButtonElement).dataset.layer === id));
   });
   log.addEventListener('pointerleave', () => {
     setHot(null, null);
@@ -244,12 +233,5 @@ function wire(root: ShadowRoot, measures: ReturnType<typeof measureLayers>) {
     }
   });
 
-  const resize = new ResizeObserver(() => {
-    if (core.clientWidth) renderCore();
-  });
-  resize.observe(core.parentElement!);
-  return () => {
-    resize.disconnect();
-    observer.disconnect();
-  };
+  return () => observer.disconnect();
 }

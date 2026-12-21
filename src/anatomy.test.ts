@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClockworkExport } from './clockwork.ts';
-import { formatBytes, layerIds, measureLayers, thicknesses } from './anatomy.ts';
+import { formatBytes, layerIds, measureLayers, layerDepths } from './anatomy.ts';
 
 function fixture(): ClockworkExport {
   const tokens = { responses: 1, input: 2, output: 3, cache_read: 4, cache_write: 0, reasoning: 0, total: 9 };
@@ -45,11 +45,15 @@ test('a summary-only export keeps the three structural layers and nothing else',
   assert.deepEqual(present, ['envelope', 'totals', 'projects']);
 });
 
-test('thicknesses fill the requested height and keep absent layers thin', () => {
-  const layers = measureLayers(fixture());
-  const t = thicknesses(layers, 600);
-  assert.ok(Math.abs(t.reduce((s, x) => s + x, 0) - 600) < 1e-6);
-  layers.forEach((l, i) => assert.ok(l.present ? t[i] >= 14 : t[i] === 9));
+test('plate depth scales with bytes and missing layers have no depth', () => {
+  const [layer] = measureLayers(fixture());
+  assert.deepEqual(layerDepths([
+    { ...layer, bytes: 100 }, { ...layer, bytes: 25 },
+    { ...layer, bytes: 0 }, { ...layer, bytes: 0, present: false },
+  ]), [18, 11, 4, 0]);
+});
+
+test('formats layer sizes', () => {
   assert.equal(formatBytes(512), '512 B');
   assert.equal(formatBytes(41_234), '41 KB');
   assert.equal(formatBytes(2_340_000), '2.34 MB');

@@ -76,9 +76,10 @@ and never uploads it. The deployed site has no way to publish personal data.
   lot to inspect it, or press F to select the lot at the crosshair. Home
   resets the flight. Escape returns to orbit with the last selection.
 - **Anatomy** maps the original export to 13 layers. Select a layer in
-  the core or the size bar to jump to its JSON excerpt and charts. The
-  core scales thickness by the square root of the compact JSON byte count.
-  Hatched layers are absent. Point to a field or use arrow keys on a chart
+  the stack or the size bar to jump to its JSON excerpt and charts. On
+  phones, swipe through the layers. Thickness scales with the square root
+  of the compact JSON byte count. Dashed outlines mark missing layers.
+  Point to a field or use arrow keys on a chart
   to inspect its data. The privacy lens highlights identifying details
   and activity patterns. It leaves values visible, so check the page
   before sharing screenshots. Filters affect activity charts. Layer sizes,
@@ -350,7 +351,7 @@ meter/
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
-│  ├─ anatomy-view.ts        # file inspection, core navigation and privacy lens
+│  ├─ anatomy-view.ts        # file inspection, layer navigation and privacy lens
 │  ├─ anatomy.ts             # compact JSON layer sizes
 │  ├─ flight.ts              # flight path, collision checks and lot selection
 │  ├─ flight-view.ts         # full-window controls and mini-map

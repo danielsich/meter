@@ -1,11 +1,4 @@
-/**
- * The anatomy of an export: which block of the JSON file each byte belongs to.
- *
- * meter draws the loaded file as a drilled core. Every layer of the core is one
- * kind of block (the envelope, grand totals, project identity, token blocks …)
- * and its thickness comes from the bytes that block takes in the compact JSON.
- * Pure and DOM-free so it can be tested under `node --test`.
- */
+/** Group compact JSON bytes by the kind of data they describe. */
 import type { ClockworkExport } from './clockwork.ts';
 
 export const layerIds = [
@@ -43,91 +36,91 @@ export const layers: Record<LayerId, LayerDef> = {
     title: 'File header',
     path: 'schema · generated_at · provider · flags',
     source: 'Always present.',
-    lede: 'Which schema, which assistants, when the file was made and which optional blocks were switched on.',
+    lede: 'The header shows when Clockwork created the file, which assistants it covers and which details you included.',
   },
   totals: {
     id: 'totals',
     title: 'Grand totals',
     path: 'totals · totals.by_provider',
     source: 'Always present. by_provider needs Clockwork 0.2+ (clockwork/v2).',
-    lede: 'Minutes, prompts, sessions and projects summed over the whole export, and split per assistant.',
+    lede: 'Compare time, prompts, sessions and projects across assistants.',
   },
   projects: {
     id: 'projects',
     title: 'Projects',
     path: 'projects[] · id · name · path · totals',
     source: 'Always present.',
-    lede: 'One entry per project folder and assistant, with its name, its location on disk and its own totals.',
+    lede: 'Each entry covers one project folder and one assistant. It includes the folder name, its path and the project totals.',
   },
   tokens: {
     id: 'tokens',
     title: 'Token usage',
     path: '…tokens · tokens.by_model[]',
     source: 'Export with --tokens (or --all).',
-    lede: 'Input, output and cache tokens per model, repeated on totals, every project and every day.',
+    lede: 'Clockwork counts input, output and cached tokens by model for the whole file, each project and each day.',
   },
   tools: {
     id: 'tools',
     title: 'Tool calls',
     path: '…tools · tools.by_tool[]',
     source: 'Export with --tools (or --all), Clockwork 0.5+.',
-    lede: 'How often each tool was called, how often it failed and, since 0.6, how often it was retried.',
+    lede: 'See how often each tool ran or failed. Clockwork 0.6 added retry counts.',
   },
   skills: {
     id: 'skills',
     title: 'Skill uses',
     path: '…skills · skills.by_skill[]',
     source: 'Export with --skills (or --all), Clockwork 0.5+.',
-    lede: 'Which skills ran, who started them and when each was first and last used.',
+    lede: 'See who started each skill and when it first and last ran.',
   },
   files: {
     id: 'files',
     title: 'File edits',
     path: '…files · files.by_file[]',
     source: 'Export with --files (or --all), Clockwork 0.6+.',
-    lede: 'Edits and lines added or deleted, with a per-file list on each project.',
+    lede: 'Each project lists the files you edited and counts the lines you added or deleted.',
   },
   context: {
     id: 'context',
     title: 'Context window',
     path: '…context',
     source: 'Export with --context (or --all), Clockwork 0.6+.',
-    lede: 'How full the context window got and how often it was compacted.',
+    lede: 'See how much context each assistant used and how often it compacted the conversation.',
   },
   latency: {
     id: 'latency',
     title: 'Response times',
     path: '…latency',
     source: 'Export with --latency (or --all), Clockwork 0.6+.',
-    lede: 'How long a turn took and how long the first response took, as percentiles.',
+    lede: 'Compare the wait for the first response with the time the whole turn took.',
   },
   agents: {
     id: 'agents',
     title: 'Subagents',
     path: '…agents · agents.by_type[]',
     source: 'Export with --agents (or --all), Clockwork 0.6+.',
-    lede: 'Subagents spawned by type, with their runs, errors, tokens and nesting depth.',
+    lede: 'Compare runs, errors and token usage by subagent type. Depth shows how far down the chain each subagent ran.',
   },
   daily: {
     id: 'daily',
     title: 'Days',
     path: 'projects[].daily[]',
     source: 'Export with --detail daily, sessions or raw (raw is the default).',
-    lede: 'One row per project per UTC calendar day with minutes and prompts.',
+    lede: 'Each row shows time and prompts for one project on one UTC day.',
   },
   sessions: {
     id: 'sessions',
     title: 'Sessions',
     path: 'projects[].sessions[]',
     source: 'Export with --detail sessions or raw (raw is the default).',
-    lede: 'Every work block with its start and end to the second, split where you were idle longer than the threshold.',
+    lede: 'A break longer than your idle limit starts a new session. Clockwork records start and end times to the second.',
   },
   timestamps: {
     id: 'timestamps',
     title: 'Raw timestamps',
     path: 'projects[].prompts[] · human_prompts[]',
     source: 'Export with --detail raw (the default). human_prompts needs Clockwork 0.4+.',
-    lede: 'The bedrock: one epoch second for every record, and since 0.4 for every message you typed.',
+    lede: 'Clockwork records each event to the second. Since version 0.4, it also lists the times you sent messages separately.',
   },
 };
 
@@ -135,7 +128,7 @@ export interface LayerMeasure {
   id: LayerId;
   /** Bytes in compact JSON (UTF-16 code units, which match bytes for ASCII). */
   bytes: number;
-  /** Byte offset of this layer in the core, counting layers top to bottom. */
+  /** Byte offset of this layer in the stack, counting layers top to bottom. */
   offset: number;
   present: boolean;
   /** Number of blocks or entries of this kind. */
@@ -212,16 +205,10 @@ export function measureLayers(data: ClockworkExport): LayerMeasure[] {
   });
 }
 
-/**
- * Layer thickness for the core drawing. Square-root scaling keeps a 40-byte
- * header visible next to 600 KB of timestamps; the labels state real bytes.
- */
-export function thicknesses(measures: LayerMeasure[], total: number, min = 14, absent = 9): number[] {
-  const roots = measures.map((m) => (m.present ? Math.sqrt(Math.max(m.bytes, 1)) : 0));
-  const fixed = measures.reduce((s, m) => s + (m.present ? min : absent), 0);
-  const free = Math.max(0, total - fixed);
-  const sum = roots.reduce((s, r) => s + r, 0) || 1;
-  return measures.map((m, i) => (m.present ? min + (free * roots[i]) / sum : absent));
+/** Scale plate depth by square root so small layers stay visible. */
+export function layerDepths(measures: LayerMeasure[]): number[] {
+  const max = Math.max(1, ...measures.map(m => m.bytes));
+  return measures.map(m => m.present ? 4 + 14 * Math.sqrt(m.bytes / max) : 0);
 }
 
 /** "41.2 KB" style sizes for labels. */
