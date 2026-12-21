@@ -333,3 +333,17 @@
   .city-toolbar .measures { grid-area:2 / 1 / 3 / -1; justify-self:center; justify-content:center; }
 }
 .lot-label { color:var(--muted); font:.72rem var(--mono); margin-top:5px; }
+@media (min-width:1071px) and (max-width:1280px) {
+  #routes { gap:14px; }
+  #routes button { font-size:.86rem; }
+}
+@media (max-width:480px) {
+  #routes { gap:6px; overflow-x:auto; }
+  #routes button { font-size:.77rem; padding-block:8px; }
+  #routes [aria-current]::after { bottom:0; }
+}
+
+@media (max-width:360px) {
+  #routes { gap:4px; }
+  #routes button { font-size:.69rem; }
+}

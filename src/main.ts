@@ -3,6 +3,7 @@ import { reportKeys } from './report-data';
 import './styles.css';
 import { renderExplorer } from './explore';
 import { usageHTML } from './usage-view';
+import { mountAnatomy } from './anatomy-view';
 import { renderCity } from './skyline';
 import './city.css';
 import { renderRecapActions } from './recap-view';
@@ -59,11 +60,15 @@ let _providerFilter: string = 'all';
 let _minSession: number = 0;
 let _yMetric: ChartMetric = 'minutes';
 
+// Keep original counters for file inspection while charts use normalized prompts.
+const originals = new WeakMap<ClockworkExport, ClockworkExport>();
+let anatomy: ReturnType<typeof mountAnatomy> | undefined;
 let disposeCity: (() => void) | undefined;
 let request = 0;
 
 function showPage(id: string) {
   document.querySelectorAll<HTMLElement>('main > [data-view]').forEach(view => { view.hidden = view.id !== id; });
+  if (id === 'anatomy') anatomy?.show();
   document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(button => {
     if (button.dataset.page === id) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -246,6 +251,12 @@ function rerender(data: ClockworkExport): void {
   const activity = applyAllFilters(activitySource);
   const usage = el('usage')!;
   const files = _compareData && compareView ? [activity, compareView] : [activity];
+  anatomy?.dispose();
+  const sources = _compareData ? [data, _compareData] : [data];
+  anatomy = mountAnatomy(el('anatomy')!, sources.map((source, i) => ({
+    raw: originals.get(source) ?? source, view: files[i], providers: i === 0 ? providers : providersOf(source),
+  })), multi ? _providerFilter : 'all', activityFilter(_activePreset), _minSession, _currentSource?.kind === 'published');
+  if (!el('anatomy')!.hidden) anatomy.show();
   const hasRetries = [data, _compareData].some(f => f?.totals.tools?.retries !== undefined ||
     f?.projects.some(p => p.tools?.retries !== undefined));
   renderExplorer(el('explore')!, files, _minSession, hasRetries);
@@ -293,6 +304,8 @@ function renderError(headline: string, detail: string): void {
   _rawData = _compareData = _currentSource = null;
   disposeCity?.();
   disposeCity = undefined;
+  anatomy?.dispose();
+  anatomy = undefined;
   clear('report-index', 'timeline','meter','explore','usage','recap-actions','meta','readout','token-usage','activity','range-bar','session-bar','provider-bar');
   document.querySelector<HTMLButtonElement>('#export')!.onclick = null;
   document.querySelector('main')!.hidden = true;
@@ -444,8 +457,10 @@ function show(data: ClockworkExport, source: Source): void {
   }
   const dialog = el('recap') as HTMLDialogElement;
   if (dialog.open) dialog.close();
-  data = normalizePrompts(data);
-  showPage('skyline');
+  const raw = data;
+  data = normalizePrompts(raw);
+  originals.set(data, raw);
+  if (el('anatomy')!.hidden) showPage('skyline');
   _rawData = data;
   clear('meter');
   _compareData = null;
@@ -538,6 +553,7 @@ function loadFromFile(file: File): void {
 
     if (isComparison) {
       _compareData = normalizePrompts(data);
+      originals.set(_compareData, data);
       if (_rawData && _currentSource) {
         renderMeta(_rawData, _currentSource, data);
         rerender(_rawData);
