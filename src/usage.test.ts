@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AssistantUsage, ClockworkExport } from './clockwork.ts';
-import { recapCards } from './recap.ts';
 import { filterByMinSession, filterByProvider, filterExport } from './stats.ts';
 import { sumUsage } from './usage.ts';
-import { usageHTML } from './usage-view.ts';
 import { structuralError } from './validate.ts';
 
 function usage(provider: string, time: number): AssistantUsage {
@@ -58,41 +56,22 @@ test('assistant filters rebuild credits and distinguish unknown errors from zero
   const data = filterByProvider(fixture(), 'codex');
   assert.equal(data.totals.tools?.errors, null);
   assert.equal(data.totals.tools?.by_tool[0].errors, null);
-  assert.deepEqual(recapCards(data).find(c => c.kind === 'credits')?.stats, [['You', '2'], ['Codex (est.)', '2']]);
-  assert.match(usageHTML(data.totals), /No error counts reported/);
+  assert.deepEqual([data.totals.skills?.by_skill[0].by_user, data.totals.skills?.by_skill[0].by_codex], [2, 2]);
   assert.deepEqual(sumUsage([{}, {}]), {});
   assert.equal(sumUsage([{ tools: { calls: 1, errors: 0, by_tool: [] } }]).tools?.errors, 0);
 });
 
-test('session filtering removes unassignable daily, project and recap usage', () => {
+test('session filtering removes unassignable daily and project usage', () => {
   const data = filterByMinSession(fixture(), 5);
   assert.equal(data.totals.tools, undefined);
   assert.equal(data.totals.skills, undefined);
   assert.equal(data.projects[0].daily?.[0].tools, undefined);
   assert.equal(data.projects[0].skills, undefined);
   assert.equal(data.totals.by_provider?.claude.tools, undefined);
-  assert.ok(!recapCards(data).some(c => ['tools', 'signature', 'credits'].includes(c.kind)));
 });
 
-test('recap combines calls on the same UTC day and supports independent flags', () => {
+test('malformed usage is rejected at every level', () => {
   const data = fixture();
-  const cards = recapCards(data);
-  assert.match(cards.find(c => c.kind === 'tools')!.lines[1], /10 calls/);
-  assert.equal(cards.find(c => c.kind === 'signature')?.value, 'review');
-  assert.deepEqual(cards.find(c => c.kind === 'credits')?.bars, [.5, .25, .25]);
-  assert.doesNotMatch(JSON.stringify(cards.at(-1)), /review|read/);
-  delete data.totals.tools;
-  assert.ok(!recapCards(data).some(c => c.kind === 'tools'));
-  assert.ok(recapCards(data).some(c => c.kind === 'signature'));
-  data.totals.skills = { uses: 0, by_skill: [] };
-  assert.ok(!recapCards(data).some(c => c.kind === 'signature'));
-});
-
-test('tool and skill names are escaped and malformed usage is rejected at every level', () => {
-  const data = fixture();
-  data.totals.tools!.by_tool[0].tool = '<img src=x>';
-  data.totals.skills!.by_skill[0].skill = '<script>';
-  assert.doesNotMatch(usageHTML(data.totals), /<img|<script/);
   assert.match(structuralError({ ...data, tools: 'true' })!, /tools/);
   assert.match(structuralError({ ...data, totals: { skills: { uses: 1 } } })!, /skills/);
   assert.match(structuralError({ ...data, totals: { by_provider: { codex: { tools: {} } } } })!, /codex.tools/);
