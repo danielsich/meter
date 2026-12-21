@@ -9,11 +9,9 @@ import {
   projectDays,
 } from './report-data.ts';
 import { sumUsage } from './usage.ts';
-import { usageHTML } from './usage-view.ts';
 import { structuralError } from './validate.ts';
-import { reportCards } from './recap.ts';
-import { extensions } from './explore-reports.ts';
-import { filterByProvider, filterExport, filterByMinSession } from './stats.ts';
+import { extensions } from './rhythm.ts';
+import { filterByProvider, filterExport } from './stats.ts';
 
 function tool(calls: number, errors: number | null, retries?: number | null): AssistantUsage {
   const counts = { calls, errors, ...(retries !== undefined && { retries }) };
@@ -90,7 +88,6 @@ function fixture(): ClockworkExport {
 test('0.6 retries keep unknown, missing and measured zero distinct', () => {
   const legacy = tool(8, 1);
   assert.ok(!('retries' in sumUsage([legacy]).tools!));
-  assert.doesNotMatch(usageHTML(legacy), /Retries/);
   const unknown = tool(30, null, null);
   assert.equal(sumUsage([unknown]).tools!.retries, null);
   assert.equal(retryMetrics([unknown]), undefined);
@@ -101,7 +98,6 @@ test('retry shares use calls with observed retries, including a retry on a new d
   const data = fixture();
   assert.equal(data.totals.tools?.retries, 2);
   assert.equal(data.totals.tools?.by_tool[0].retries, 2);
-  assert.match(usageHTML(data.totals), /2 retries/);
   assert.deepEqual(retryMetrics(data.projects, 'Bash'), { calls: 15, retries: 2, errors: 2, rate: 2 / 15 });
   const day = filterExport(filterByProvider(data, 'claude'), {
     startDate: '2026-07-02',
@@ -156,17 +152,6 @@ test('extensions count edits for hashed and plain paths without leaking basename
   const output = extensions(rows);
   assert.deepEqual(output[0], { path: '.ts', edits: 2, lines_added: 6, lines_deleted: 4 });
   assert.doesNotMatch(JSON.stringify(output), /secret|gitignore/);
-});
-test('report cards omit identifying paths and agent types and respect session limits', () => {
-  const data = fixture();
-  const cards = reportCards(data);
-  assert.deepEqual(
-    cards.map((c) => c.kind),
-    ['edits', 'context', 'latency', 'agents', 'retries'],
-  );
-  assert.doesNotMatch(JSON.stringify(cards), /secret-path|private-name/);
-  assert.deepEqual(reportCards(filterByMinSession(data, 5)), []);
-  assert.deepEqual(reportCards(filterByProvider(data, 'codex')), []);
 });
 test('daily project metrics pool both tracks without inventing unknown values', () => {
   const { projects } = fixture();
