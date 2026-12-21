@@ -1,14 +1,15 @@
 @font-face {
-  font-family: 'Space Grotesk';
-  src: url('/fonts/spacegrotesk-latin.woff2') format('woff2');
-  font-weight: 400 700;
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-latin-wdth.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
 }
 body {
   color-scheme: dark;
-  background: #10151a;
-  color: #e8e4d9;
-  font: 1.05rem/1.6 'Space Grotesk', sans-serif;
+  background: #1b2427;
+  color: #e8dfc4;
+  font: 1.05rem/1.6 'Archivo', system-ui, sans-serif;
   max-width: 42rem;
   margin: auto;
   padding: 2rem 5vw;
@@ -20,12 +21,12 @@ header, nav {
   flex-wrap: wrap;
   padding: 1rem 0;
 }
-section { border-block-start: 1px solid #2b3743; padding-block: 2rem; }
+section { border-block-start: 1px solid #3d474b; padding-block: 2rem; }
 h1 { font-size: 2rem; margin: 0; }
 h2 { font-size: 1.25rem; margin: 1.8rem 0 0.4rem; }
 p { margin-top: 0.4rem; }
 small { color: #a0abb5; }
-a { color: #f0c46a; text-underline-offset: 0.18em; }
+a { color: #ffd28a; text-underline-offset: 0.18em; }
 address { font-style: normal; }
 .line { display: block; }
 pre { white-space: pre-wrap; font-size: 0.875rem; line-height: 1.55; }

@@ -32,7 +32,7 @@ const VIEWS: Record<StationId, View> = {
   calendar: { pos: [0, 8.2, 6.6], target: [0, 0, 1.4] },
   tools: { pos: [-3.4, 5.0, 3.4], target: [-5.2, 0.6, -1.6] },
   skills: { pos: [-4.6, 3.8, 1.6], target: [-6.15, 3.3, -4.2] },
-  tokens: { pos: [4.6, 7.8, 4.4], target: [5.0, 0.1, 0.1] },
+  tokens: { pos: [4.5, 7.6, 3.4], target: [4.8, 0.1, -0.1] },
   files: { pos: [-4.9, 3.4, 4.6], target: [-6.5, 0.6, 0.8] },
   context: { pos: [4.6, 3.6, 6.2], target: [6.5, 0.9, 1.5] },
   latency: { pos: [4.6, 4.8, 5.6], target: [4.6, 0.2, 2.6] },
@@ -52,8 +52,9 @@ const LAMP_AIM: Partial<Record<StationId, [number, number, number]>> = {
 };
 
 /** Where a lifted card floats: between the lamp and the blotter. */
-const READING = { position: new THREE.Vector3(-0.2, 2.05, 0.4), rotation: new THREE.Euler(-0.85, 0, 0), scale: 1.5 };
-const BACK_ROT = new THREE.Euler(0.85, Math.PI, 0);
+const READING = { position: new THREE.Vector3(-0.2, 2.05, 0.4), rotation: new THREE.Euler(-1.08, 0, 0), scale: 1.5 };
+// Euler XYZ: tilt first, then turn about the card's own vertical axis.
+const BACK_ROT = new THREE.Euler(-1.08, Math.PI, 0);
 
 interface Tween {
   key?: string;
@@ -482,7 +483,7 @@ export function createBenchScene(host: HTMLElement, canvas: HTMLCanvasElement, h
         const turns = Math.round(card.rotation.y / Math.PI);
         const isBack = Math.abs(turns) % 2 === 1;
         flipped = isBack;
-        const rot = new THREE.Euler(isBack ? BACK_ROT.x : READING.rotation.x, turns * Math.PI, 0);
+        const rot = new THREE.Euler(READING.rotation.x, turns * Math.PI, 0);
         moveTo(card, READING.position, rot, 350);
         handlers.flipped?.(flipped);
       }

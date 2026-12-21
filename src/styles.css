@@ -265,6 +265,21 @@ a {
   height: 100%;
   touch-action: none;
 }
+.stage-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font: 500 13px/1 var(--mono);
+  color: var(--chrome-muted);
+  pointer-events: none;
+}
+body.has-scene .stage-loading,
+body.no-gl .stage-loading,
+body.text-only .stage-loading {
+  display: none;
+}
 .hover {
   position: absolute;
   left: 0;

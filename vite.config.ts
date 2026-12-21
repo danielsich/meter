@@ -33,4 +33,11 @@ function cspPlugin(): Plugin {
   };
 }
 
-export default defineConfig({ base: '/', plugins: [cspPlugin()] });
+export default defineConfig({
+  base: '/',
+  plugins: [cspPlugin()],
+  // The 3D bench (Three.js + scene code, ~150 kB gzip) is a separate chunk
+  // that main.ts imports only when WebGL 2 is available and the text-only view
+  // is off, so its size never blocks the first paint of the readout.
+  build: { chunkSizeWarningLimit: 700 },
+});
