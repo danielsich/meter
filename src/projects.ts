@@ -17,21 +17,6 @@ import { reportMetrics } from './report-data';
 import { projectRange } from './stats';
 import { escapeHtml } from './validate';
 
-/**
- * Project deep-links live in the URL fragment (`#project=…`), never the query
- * string. A fragment is not transmitted to the server, so reloading or sharing a
- * link to an uploaded project never discloses its id to the host's request logs.
- */
-function setProjectDeepLink(id: string | null): void {
-  const base = location.pathname + location.search;
-  const target = id ? `${base}#project=${encodeURIComponent(id)}` : base;
-  history.replaceState(null, '', target);
-}
-
-function readProjectDeepLink(): string | null {
-  return new URLSearchParams(location.hash.replace(/^#/, '')).get('project');
-}
-
 const LINK_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 0 0-5-5L7 4"/><path d="M9.5 6.5a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 0 0 5 5L9 12"/></svg>`;
 
 /** Body of a project's expanded drill-down panel. */
@@ -81,7 +66,7 @@ function drillContent(
       ${agents ? stat('Claude subagents spawned', formatNumber(agents.spawns)) : ''}
     </div>`;
 
-  const copyButton = `<button class="copy-link" data-copy-link="${escapeHtml(project.id)}" type="button" title="Copy link to this project">${LINK_ICON}<span class="copy-label">Copy link</span></button>`;
+  const copyButton = `<button class="copy-link" data-copy-link="${escapeHtml(project.id)}" type="button" title="Copy a link containing the project ID. The same export is needed to open it.">${LINK_ICON}<span class="copy-label">Copy link</span></button>`;
 
   const hasDailyData = !!(project.daily && project.daily.length);
   const days = hasDailyData
@@ -106,6 +91,8 @@ const CHEVRON = `<svg class="chev" viewBox="0 0 16 16" width="14" height="14" ar
 
 export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): void {
   if (!meter) return;
+  // Keep the open row through filters without writing project IDs to browser history.
+  const expandedId = meter.querySelector<HTMLElement>('.row-item.open')?.dataset.projectId;
   const { rows, showTokens, providerB } = chart;
   const isSplit = providerB !== undefined;
   if (!rows.length) {
@@ -160,7 +147,7 @@ export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): 
           ${showTokens ? `<span class="tcount">${formatTokens(row.totalTokens ?? 0)}<span class="unit">tokens</span></span>` : ''}
           ${CHEVRON}
         </button>
-        <div class="drill" id="drill-${index}" role="region" aria-hidden="true">
+        <div class="drill" id="drill-${index}" role="region" inert aria-hidden="true">
           <div class="drill-inner">${drillHTML}</div>
         </div>
       </li>`;
@@ -182,6 +169,7 @@ export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): 
     }
   });
   wireDrilldowns(meter);
+  if (expandedId) projectRow(expandedId, meter)?.click();
 }
 
 /** Expand/collapse project rows — one open at a time, keyboard-accessible. */
@@ -190,7 +178,7 @@ function wireDrilldowns(container: HTMLElement): void {
     container.querySelectorAll<HTMLButtonElement>('.row'),
   );
 
-  const setOpen = (button: HTMLButtonElement, open: boolean, updateUrl = true) => {
+  const setOpen = (button: HTMLButtonElement, open: boolean) => {
     const item = button.closest<HTMLElement>('.row-item');
     const panel = document.getElementById(
       button.getAttribute('aria-controls') ?? '',
@@ -199,15 +187,15 @@ function wireDrilldowns(container: HTMLElement): void {
     button.setAttribute('aria-expanded', String(open));
     panel?.setAttribute('aria-hidden', String(!open));
 
-    if (updateUrl) {
-      setProjectDeepLink(open && item?.dataset.projectId ? item.dataset.projectId : null);
-    }
+    panel?.toggleAttribute('inert', !open);
   };
 
+  let expanded: HTMLButtonElement | undefined;
   for (const button of buttons) {
     button.addEventListener('click', () => {
       const willOpen = button.getAttribute('aria-expanded') !== 'true';
-      for (const other of buttons) if (other !== button) setOpen(other, false);
+      if (expanded && expanded !== button) setOpen(expanded, false);
+      expanded = willOpen ? button : undefined;
       setOpen(button, willOpen);
     });
   }
@@ -217,27 +205,34 @@ function wireDrilldowns(container: HTMLElement): void {
       const id = copyButton.dataset.copyLink ?? '';
       const url = new URL(location.href);
       url.hash = `project=${encodeURIComponent(id)}`;
+      const label = copyButton.querySelector<HTMLElement>('.copy-label')!;
+      if (!navigator.clipboard) {
+        label.textContent = 'Clipboard unavailable';
+        return;
+      }
       navigator.clipboard.writeText(url.href).then(() => {
+        label.textContent = 'Copy link';
         copyButton.classList.add('copied');
         setTimeout(() => copyButton.classList.remove('copied'), 1600);
-      }).catch(() => {/* clipboard permission denied */});
+      }).catch(() => { label.textContent = 'Copy failed'; });
     };
   });
 }
 
-/** Open the project matching #project= in the URL fragment after rendering. */
+function projectRow(id: string, root: ParentNode): HTMLButtonElement | null {
+  return root.querySelector<HTMLButtonElement>(`.row-item[data-project-id="${CSS.escape(id)}"] .row`);
+}
+
+/** Follow a deliberately shared link once the matching export is available. */
 export function initProjectDeepLink(): void {
-  const id = readProjectDeepLink();
+  const params = new URLSearchParams(location.hash.slice(1));
+  const id = params.get('project');
   if (!id) return;
-  const item = document.querySelector<HTMLElement>(
-    `.row-item[data-project-id="${CSS.escape(id)}"]`,
-  );
-  if (!item) return;
-  const button = item.querySelector<HTMLButtonElement>('.row');
-  if (button && button.getAttribute('aria-expanded') !== 'true') {
-    button.click();
-    requestAnimationFrame(() =>
-      item.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-    );
-  }
+  const button = projectRow(id, document);
+  if (!button) return;
+  params.delete('project');
+  const hash = params.toString();
+  history.replaceState(history.state, '', location.pathname + location.search + (hash ? '#' + hash : ''));
+  if (button.getAttribute('aria-expanded') !== 'true') button.click();
+  requestAnimationFrame(() => button.scrollIntoView({ block: 'center' }));
 }
