@@ -364,7 +364,7 @@ function skills(ctx: Ctx): string {
     .join('');
   return block(
     'First to last use, and who started it',
-    `<div class="sk-axis" aria-hidden="true"><span>${date(lo)}</span><span>${date(hi)}</span></div>
+    `<div class="sk-axis" aria-hidden="true"><span></span><span class="sk-ax"><b>${date(lo)}</b><b>${date(hi)}</b></span><span>you · assistant</span><span>uses</span></div>
      <ol class="sk-list scrub" tabindex="0" aria-label="Skills">${rows}</ol>
      <div class="keys">${key('by_user', 'started by you', '', 'k-user')}${key('by_claude', 'started by the assistant', '', 'k-auto')}</div>`,
     'Codex initiators are estimated by clockwork. Dates are UTC.',
@@ -447,7 +447,7 @@ function context(ctx: Ctx): string {
     return rows.length ? Math.max(...rows) : null;
   };
   const chart = columns(daySpan(ctx), peakOf, (d, v) => `${formatDayLabel(d)}: ${v === null ? 'no context data' : 'peak ' + formatTokens(v)}`, { k: 'peak_tokens' });
-  return `${block('How full the window got', meter, `${formatNumber(c.responses)} responses measured. Window size is known for Codex only.`)}
+  return `${block('How full the window got', meter, `${formatNumber(c.responses)} responses measured. Window utilization is reported for Codex only.`)}
     ${block(`${formatNumber(total)} compactions`, pile, per > 1 ? `Each square is ${per} compactions.` : 'Each square is one compaction.')}
     ${block('Peak context per UTC day', chart, '', true)}`;
 }
@@ -556,7 +556,7 @@ function daily(ctx: Ctx): string {
   }).length;
   return `${block(
     `${formatNumber(active.length)} active UTC days`,
-    `<div class="cal-wrap"><div class="scrub" tabindex="0" aria-label="Calendar, use the arrow keys to read each day"><svg class="cal-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${wd}${svg}</svg></div></div>
+    `<div class="cal-wrap"><div class="scrub" tabindex="0" aria-label="Calendar, use the arrow keys to read each day"><svg class="cal-svg" viewBox="0 0 ${W} ${H}" style="width:min(100%, ${W * 1.7}px);min-width:${W}px">${wd}${svg}</svg></div></div>
      <div class="keys ramp" aria-hidden="true"><span>less</span>${[0, 1, 2, 3, 4].map((l) => `<i class="cal l${l}"></i>`).join('')}<span>more</span></div>`,
     `${weekend ? `${formatNumber(weekend)} of them fall on a weekend. ` : ''}Days are UTC because clockwork writes daily[].date in UTC.${ordinal(ext.first) < lo ? ' Showing the latest 53 weeks.' : ''}`,
     true,

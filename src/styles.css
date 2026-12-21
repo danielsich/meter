@@ -325,7 +325,10 @@ button, select, input { font: inherit; color: inherit; }
 .tl-bar b { position: absolute; right: 0; top: 0; bottom: 0; background: var(--minus); }
 
 /* skills */
-.sk-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--slate); margin: 0 calc(110px + 46px + 20px) 4px calc(28% + 10px); }
+.sk-axis { display: grid; grid-template-columns: 28% minmax(0, 1fr) 110px 46px; gap: 10px; padding: 0 4px 4px; font-family: var(--mono); font-size: 10.5px; color: var(--slate); border-bottom: 1px solid var(--rule); }
+.sk-ax { display: flex; justify-content: space-between; }
+.sk-ax b { font-weight: 400; }
+.sk-axis span:last-child { text-align: right; }
 .sk-list li { display: grid; grid-template-columns: 28% minmax(0, 1fr) 110px 46px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--rule-soft); font-size: 13px; }
 .sk-name { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-track { position: relative; height: 12px; background: linear-gradient(var(--rule-soft), var(--rule-soft)) center / 100% 1px no-repeat; }
@@ -382,7 +385,7 @@ button, select, input { font: inherit; color: inherit; }
 
 /* calendar */
 .cal-wrap { overflow-x: auto; padding-bottom: 4px; }
-.cal-svg { display: block; max-width: none; }
+.cal-svg { display: block; height: auto; }
 .cal { stroke: rgba(30, 39, 43, 0.05); }
 .cal.l0 { fill: #e4e7e0; background: #e4e7e0; }
 .cal.l1 { fill: #e9d9b9; background: #e9d9b9; }
@@ -544,3 +547,5 @@ body.uv .stratum[data-layer='timestamps'] .lbl, body.uv .stratum[data-layer='ses
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+.cal-svg .cal-m, .cal-svg .cal-d { font-size: 7.5px; }
+.cal-wrap .scrub { display: inline-block; max-width: 100%; }
