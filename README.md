@@ -44,11 +44,17 @@ and never uploads it. The deployed site has no way to publish personal data.
   includes the project ID in the URL fragment. Opening the link requires
   the matching data and removes the identifier from the address bar once found.
 
-- **Skyline** opens with one tower per project, assistant and UTC day. When
-  daily records are unavailable, towers represent project totals by assistant.
-  Amber windows indicate Claude and blue windows indicate Codex. The height of
-  the main building encodes logged minutes, prompts, tokens, tool calls or
-  recorded file edits, scaled to the current maximum with a two-pixel minimum.
+- **Skyline** opens with one tower per project. Height uses the Projects
+  totals for the current date, assistant and minimum session filters.
+  **Both** combines Claude Code and Codex. The selected tower shows each
+  assistant’s contribution. Amber windows represent Claude and blue windows
+  represent Codex. Switch to **Daily** for one tower per project, assistant
+  and UTC day when daily records are available.
+  Choose time, prompts, tokens, tool calls or file edits. **Linear** scales
+  heights proportionally to the highest value. **Log** uses log(1 + value)
+  to bring smaller totals into view. Both keep the same rankings and raw
+  values, with a two-pixel minimum for visible towers. Window colors reflect
+  the raw shares on both scales. A dash indicates missing assistant data.
   Roof details and street lights are decorative. The map shows up to 192
   positive measurements, highest first. All records still count in the totals.
   Drag to rotate, use the camera buttons to zoom and select a tower to inspect

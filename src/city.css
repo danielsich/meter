@@ -113,14 +113,35 @@
 .open-project span { color:var(--accent); font-size:.8em; }
 .open-project:hover { color:var(--accent-hi); }
 .inspect p { margin:0; color:var(--muted); }
-.inspect i { padding:0 3px; }
+.inspect p i { padding:0 3px; }
+.tower-split { display:flex; flex-wrap:wrap; gap:5px 16px; margin-top:12px; }
+.tower-split span { display:flex; align-items:center; gap:6px; }
+.tower-split b { font:500 .74rem var(--mono); color:var(--accent-hi); }
+.tower-split span:has(.cool) b { color:var(--patina); }
 .city {
   position:relative;
   height:clamp(450px,56vh,660px);
   margin:0 -3vw 0 -3%;
+  display:flex;
+  flex-direction:column;
+}
+.city-toolbar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  justify-content:flex-end;
+  margin-right:3vw;
+}
+.city-scene {
+  position:relative;
+  flex:1;
+  min-height:0;
   background: radial-gradient(ellipse at 50% 50%, #193657, transparent 70%);
 }
 .city canvas {
+  position:absolute;
+  inset:0;
   cursor:grab;
   touch-action:pan-y;
   width:100%;
@@ -128,7 +149,7 @@
   display:block;
 
 }
-.city:has(canvas:focus-visible) { outline:2px solid var(--accent-hi); }
+.city-scene:has(canvas:focus-visible) { outline:2px solid var(--accent-hi); }
 .city canvas:active { cursor:grabbing; }
 .pin {
   position:absolute;
@@ -150,7 +171,7 @@
   width:1px;
   background:var(--tone);
 }
-.measures,.camera {
+.city-toolbar > div,.camera {
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -159,13 +180,10 @@
   padding:3px;
   border:1px solid var(--line);
   border-radius:6px;
-  position:absolute;
-  right:3vw;
 }
-.measures { top:0; }
-.camera { bottom:14px; }
+.camera { position:absolute; right:3vw; bottom:14px; }
 .mobile-guide { display:none; }
-.measures button,.camera button {
+.city-toolbar button,.camera button {
   cursor:pointer;
   border:none;
   background:none;
@@ -175,8 +193,8 @@
   border-radius:4px;
 }
 .camera button { font:1.28rem var(--display); display:grid; place-content:center; width:36px; height:36px; }
-.measures button:hover,.camera button:hover { background:var(--channel); color:var(--paper); }
-.measures [aria-pressed=true] { color:var(--accent); background:var(--accent-fill); }
+.city-toolbar button:hover,.camera button:hover { background:var(--channel); color:var(--paper); }
+.city-toolbar [aria-pressed=true] { color:var(--accent); background:var(--accent-fill); }
 .city-caption { grid-column:1/-1; display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:.8rem; }
 #timeline:not(:empty) { border-top: 1px solid var(--line); padding-top:20px; margin-top:22px; }
 .trend div { height:62px; gap:3px; }
@@ -252,10 +270,9 @@
   .total { gap:0; }
   .total-value { font-size:clamp(2.4rem,7vw,3rem); }
   .city { margin:0 -3vw; height:clamp(370px,65vw,480px); }
-  .city canvas { position:absolute; top:40px; height:calc(100% - 70px); }
-  .pin { margin-top:40px; }
-  .measures { left:50%; transform:translateX(-50%); right:auto; width:max-content; max-width:97%; }
-  .camera { bottom:0; }
+  .city-toolbar { justify-content:center; margin:0; }
+  .city { padding-bottom:30px; }
+  .camera { bottom:-30px; }
   .tower { order:3; }
   .inspect { margin-top:0; max-width:none; padding:12px 0; }
   .city-caption { display:grid; gap:3px; }
@@ -282,13 +299,13 @@
   .metric dt { font-size:.7rem; }
   .readout { gap:12px; }
   .total-label { font-size:.66rem; }
-  .measures button { font-size:.73rem; padding:8px; }
+  .city-toolbar button { font-size:.73rem; padding:8px; }
   .city-caption { font-size:.75rem; }
   .ex-layout nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #tokens .wk-plot { height:180px; }
 }
 @media (max-width:380px) {
-  .measures button { padding:7px 5px; font-size:.69rem; }
+  .city-toolbar button { padding:7px 5px; font-size:.69rem; }
   #routes { gap:8px; }
   #routes button { font-size:.77rem; }
   #session-bar { margin:0; }
@@ -296,8 +313,6 @@
 }
 
 @media (min-width:851px) {
-  .city canvas { position:absolute; top:42px; height:calc(100% - 42px); }
-  .pin { margin-top:42px; }
   .inspect { width:92%; }
 }
 @media (max-width:380px) {
@@ -307,4 +322,11 @@
   #load svg { display:none; }
   .range-btn { padding:7px 5px; }
   .toolbar { justify-content:space-between; }
+}
+
+@media (min-width:851px) and (max-width:1070px), (max-width:740px) {
+  .city-toolbar { display:grid; grid-template-columns:1fr 1fr; margin:0; }
+  .city-toolbar .grouping { justify-self:end; }
+  .city-toolbar .height-scale { justify-self:start; }
+  .city-toolbar .measures { grid-area:2 / 1 / 3 / -1; justify-self:center; justify-content:center; }
 }

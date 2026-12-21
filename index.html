@@ -52,14 +52,26 @@
               </div>
             </div>
             <div class="city">
-              <canvas tabindex="0" role="slider" aria-valuemin="1" aria-label="Select a tower by rank" aria-describedby="city-tip"></canvas>
-              <span class="pin" hidden></span>
-              <div class="measures" role="group" aria-label="Tower height"></div>
-              <div class="camera" role="group" aria-label="Camera">
-                <button value="out" title="Zoom out" aria-label="Zoom out">−</button>
-                <button value="in" title="Zoom in" aria-label="Zoom in">+</button>
-                <button value="turn" title="Rotate" aria-label="Rotate">↻</button>
-                <button value="reset" title="Reset camera" aria-label="Reset camera"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4"/></svg></button>
+              <div class="city-toolbar">
+                <div class="grouping" role="group" aria-label="Group towers">
+                  <button type="button" value="projects">Projects</button>
+                  <button type="button" value="daily" title="One tower per project, assistant and UTC day">Daily</button>
+                </div>
+                <div class="measures" role="group" aria-label="Tower height"></div>
+                <div class="height-scale" role="group" aria-label="Height scale">
+                  <button type="button" value="linear" title="Height proportional to the total">Linear</button>
+                  <button type="button" value="log" title="Make smaller totals easier to compare">Log</button>
+                </div>
+              </div>
+              <div class="city-scene">
+                <canvas tabindex="0" role="slider" aria-valuemin="1" aria-label="Select a tower by rank" aria-describedby="city-tip"></canvas>
+                <span class="pin" hidden></span>
+                <div class="camera" role="group" aria-label="Camera">
+                  <button value="out" title="Zoom out" aria-label="Zoom out">−</button>
+                  <button value="in" title="Zoom in" aria-label="Zoom in">+</button>
+                  <button value="turn" title="Rotate" aria-label="Rotate">↻</button>
+                  <button value="reset" title="Reset camera" aria-label="Reset camera"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4"/></svg></button>
+                </div>
               </div>
             </div>
             <div class="city-caption">

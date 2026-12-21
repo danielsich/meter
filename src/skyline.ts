@@ -1,5 +1,6 @@
-import { cityData, measures, skyline, type Measure } from './skyline-data';
+import { cityData, measures, skyline, type Measure, type Group, type Scale } from './skyline-data';
 import { drawCity } from './skyline-scene';
+import type { RangePreset } from './stats';
 import type { ProjectChart } from './project-rows';
 import { formatMinutes, formatNumber, formatTokens } from './display';
 import { escapeHtml } from './validate';
@@ -8,11 +9,26 @@ const initialAngle = .61;
 let angle = initialAngle;
 let zoom = 1;
 let measure: Measure = 'minutes';
+let group: Group = 'projects';
+let scale: Scale = 'linear';
 
-export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: number) => void) {
-  const { all, daily } = cityData(chart);
-  const metrics = (Object.keys(measures) as Measure[]).filter(metric => all.some(t => (t[metric] ?? 0) > 0));
-  if (!metrics.includes(measure)) measure = metrics[0] ?? 'minutes';
+function formatValue(value: number | undefined) {
+  if (value === undefined) return '—';
+  return measure === 'minutes' ? formatMinutes(value) :
+    measure === 'tokens' ? formatTokens(value) : formatNumber(value);
+}
+
+function pressed(bar: HTMLElement, value: string) {
+  bar.querySelectorAll('button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.value === value));
+  });
+}
+
+export function renderCity(host: HTMLElement, chart: ProjectChart, preset: RangePreset | 'all', open: (row: number) => void) {
+  let data = cityData(chart, group);
+  const grouping = host.querySelector<HTMLElement>('.grouping')!;
+  const scaleBar = host.querySelector<HTMLElement>('.height-scale')!;
+  const period = preset === 'all' ? 'All time' : 'Last ' + parseInt(preset, 10) + ' days · UTC';
   const canvas = host.querySelector('canvas')!;
   const label = host.querySelector<HTMLElement>('.pin')!;
   const info = host.querySelector<HTMLElement>('.inspect')!;
@@ -20,7 +36,7 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: n
   const legend = host.querySelector<HTMLElement>('.map-key')!;
   const measuresBar = host.querySelector<HTMLElement>('.measures')!;
   const controls = host.querySelector<HTMLElement>('.camera')!;
-  let layout = skyline(all, measure);
+  let layout: ReturnType<typeof skyline>;
   let picked = 0;
   let hits: ReturnType<typeof drawCity> = [];
   let disposed = false;
@@ -41,20 +57,29 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: n
   }
   function select(index: number) {
     picked = index;
-    const { info: t } = layout.towers[index];
-    const value = measure === 'minutes' ? formatMinutes(t.minutes) :
-      measure === 'tokens' ? formatTokens(t.tokens!) : formatNumber(t[measure]!);
+    const { info: t, codexShare } = layout.towers[index];
+    const value = formatValue(t[measure]);
+    const scope = t.date ? t.date + ' UTC' : period;
+    const metric = measure === 'files' || measure === 'tools' ?
+      ' <i>·</i> ' + value + ' ' + measures[measure].toLowerCase() : '';
     rank.querySelector('span')!.textContent = 'Rank ' + (index + 1) + ' of ' + layout.towers.length;
     label.textContent = value;
-    label.style.setProperty('--tone', t.provider === 'codex' ? 'var(--patina)' : 'var(--accent)');
+    label.style.setProperty('--tone', codexShare >= .5 ? 'var(--patina)' : 'var(--accent)');
     canvas.setAttribute('aria-valuenow', String(index + 1));
-    canvas.setAttribute('aria-valuetext', [t.name,t.provider,t.date && t.date+' UTC',measures[measure],value].filter(Boolean).join(', '));
-    const provider = t.provider === 'claude' ? 'Claude Code' : t.provider === 'codex' ? 'Codex' : escapeHtml(t.provider);
+    const parts = t.parts.map(part => ({
+      name: part.provider === 'claude' ? 'Claude Code' : part.provider === 'codex' ? 'Codex' : part.provider,
+      value: formatValue(part[measure]), cool: part.provider === 'codex',
+    }));
+    canvas.setAttribute('aria-valuetext', [t.name, scope, measures[measure], value,
+      ...parts.map(part => part.name + ' ' + part.value)].join(', '));
     info.innerHTML = `
-      <div class="building-id"><span class="dot ${t.provider === 'codex' ? 'cool' : ''}"></span>${provider}
-        <span>${t.date ? escapeHtml(t.date)+' UTC' : 'Period total'}</span></div>
+      <div class="building-id">${t.date ? 'Daily activity' : 'Project total'}<span>${scope}</span></div>
       <button type="button" class="open-project" title="Open project">${escapeHtml(t.name)} <span>↗</span></button>
-      <p>${formatMinutes(t.minutes)} <i>·</i> ${formatNumber(t.prompts)} prompts${t.tokens != null ? ' <i>·</i> '+formatTokens(t.tokens)+' tokens' : ''}</p>`;
+      <p>${formatMinutes(t.minutes)} <i>·</i> ${formatNumber(t.prompts)} prompts${t.tokens != null ? ' <i>·</i> '+formatTokens(t.tokens)+' tokens' : ''}${metric}</p>
+      <div class="tower-split" role="group" aria-label="${measures[measure]} by assistant">${parts.map(part =>
+        `<span><i class="dot ${part.cool ? 'cool' : ''}"></i>${escapeHtml(part.name)} <b>${part.value}</b></span>`
+      ).join('')}</div>
+      ${parts.some(part => part.value === '—') ? '<p>Only reported values count toward height.</p>' : ''}`;
     info.querySelector('button')!.onclick = () => open(t.project);
     queue();
   }
@@ -65,17 +90,25 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: n
   }
   function mount() {
     hits = [];
+    const metrics = (Object.keys(measures) as Measure[]).filter(metric =>
+      data.all.some(t => (t[metric] ?? 0) > 0),
+    );
+    if (!metrics.includes(measure)) measure = metrics[0] ?? 'minutes';
+    layout = skyline(data.all, measure, scale);
+    grouping.hidden = !data.dailyAvailable;
+    pressed(grouping, data.daily ? 'daily' : 'projects');
+    pressed(scaleBar, scale);
     const { towers, count } = layout;
     measuresBar.innerHTML = metrics.map(key => `<button type="button" aria-pressed="${measure === key}" data-sort="${key}">${key === 'minutes' ? 'Time' : measures[key]}</button>`).join('');
-    for (const element of [canvas, controls, info, label, measuresBar]) element.hidden = !count;
+    for (const element of [canvas, controls, info, label, measuresBar, scaleBar]) element.hidden = !count;
     rank.hidden = towers.length < 2;
     if (!count) {
       legend.textContent = 'No activity to map. Try a wider date range or choose All under Sessions.';
       return;
     }
-    const items = daily ? 'project days (UTC)' : 'project totals';
+    const items = data.daily ? 'project days by assistant (UTC)' : count === 1 ? 'project' : 'projects';
     const prefix = count === towers.length ? formatNumber(count) : 'Top '+towers.length+' of '+formatNumber(count);
-    legend.textContent = `${prefix} ${items} by assistant · Height by ${measures[measure].toLowerCase()}`;
+    legend.textContent = `${prefix} ${items} · Height by ${measures[measure].toLowerCase()}`;
     canvas.setAttribute('aria-valuemax',String(towers.length));
     select(0);
   }
@@ -83,10 +116,26 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: n
     const button = (event.target as Element).closest('button');
     if (!button) return;
     measure = button.dataset.sort as Measure;
-    layout = skyline(all, measure);
     reset();
     mount();
     measuresBar.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll:true });
+  };
+  grouping.onclick = event => {
+    const button = (event.target as Element).closest('button');
+    if (!button || button.value === group) return;
+    group = button.value as Group;
+    data = cityData(chart, group);
+    reset();
+    mount();
+  };
+  scaleBar.onclick = event => {
+    const button = (event.target as Element).closest('button');
+    if (!button || button.value === scale) return;
+    scale = button.value as Scale;
+    pressed(scaleBar, scale);
+    layout = skyline(data.all, measure, scale);
+    hits = [];
+    queue();
   };
   rank.onclick = event => {
     const button = (event.target as Element).closest('button');
@@ -148,7 +197,7 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, open: (row: n
     cancelAnimationFrame(frame);
     canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onkeydown = null;
     canvas.onlostpointercapture = null;
-    measuresBar.onclick = controls.onclick = rank.onclick = null;
+    grouping.onclick = scaleBar.onclick = measuresBar.onclick = controls.onclick = rank.onclick = null;
     rank.querySelector('span')!.textContent = '';
     legend.textContent = '';
     label.textContent = '';

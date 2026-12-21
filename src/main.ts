@@ -263,7 +263,7 @@ function rerender(data: ClockworkExport): void {
   updateActivity(activitySource);
   clear('timeline');
   disposeCity?.();
-  disposeCity = renderCity(el('skyline')!,chart,openProject);
+  disposeCity = renderCity(el('skyline')!, chart, _activePreset, openProject);
   if (!_compareData) renderTrend(activity);
 
   renderProjects(el('meter'), chart);

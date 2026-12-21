@@ -36,8 +36,14 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
   const extent = Math.max(2.5, ...sorted.map(b => Math.abs(lateral(b.x, b.z)) + .65));
   const front = Math.max(1.7, sorted.at(-1)!.d + .9);
   const scale = zoom * Math.min(w * .45 / extent, h * .33 / (front * pitch), small ? 48 : 72);
-  const height = zoom * Math.min(h * .5, scale / zoom * 8);
-  const base = h * .53 + (height - front * scale * pitch) * .5 / zoom;
+  // Reserve space above the back row for the pin, including on log scale
+  // where short towers can be nearly as tall as the leader.
+  const ground = scale * pitch / zoom;
+  const available = h - 56 - front * ground;
+  const height = zoom * Math.min(h * .5, scale / zoom * 8,
+    ...sorted.map(b => (available + b.d * ground) / b.fraction));
+  const highest = Math.max(...sorted.map(b => b.fraction * height / zoom - b.d * ground));
+  const base = (h + 36 + highest - front * ground) / 2;
   const project = (x: number, z: number, y = 0): Point =>
     ({ x: w / 2 + lateral(x,z) * scale, y: base + depth(x,z) * scale * pitch - y });
   function face(points: Point[], fill?: string | CanvasGradient, stroke?: string, width = 1) {
@@ -102,7 +108,8 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
   for (const b of sorted) {
     const rng = random(311*b.index + 6);
     const chosen = b.index === active;
-    const palette = b.info.provider === 'codex' ? ice : amber;
+    // Upper blue floors show Codex's share of the raw measure, even on a log scale.
+    const palette = b.codexShare >= .5 ? ice : amber;
     const floors = Math.max(2,b.fraction * height);
     const half = .32 + rng() * .106;
     const pos = project(b.x,b.z);
@@ -134,13 +141,14 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
           const density = .25+rng()*.5;
           for (let y = 2; y < high-low-spacing; y += spacing) {
             const row = rng();
+            const lights = (y + spacing / 2) / (high - low) < b.codexShare ? ice : amber;
             for (let col = 0; col < cols; col++) {
               const lit = row < .72 && rng() < density;
-              ctx.fillStyle = lit ? palette[Math.floor(rng()*3.24)] : '#41618647';
+              ctx.fillStyle = lit ? lights[Math.floor(rng()*3.24)] : '#41618647';
               ctx.fillRect((col+.18)*cell,y,cell*.65,spacing*.52);
             }
           }
-          ctx.fillStyle = palette[1];
+          ctx.fillStyle = b.codexShare > 0 ? ice[1] : amber[1];
           ctx.fillRect(.75,.4,width-1.5,1.4);
           ctx.restore();
         }
