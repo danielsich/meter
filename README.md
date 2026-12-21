@@ -182,7 +182,7 @@ and never uploads it. The deployed site has no way to publish personal data.
   to **Share** for a donut chart of the same range or pinned period. The list
   ranks models or providers by the displayed token count. Select a name to
   highlight it. Use **Linear** to compare token counts or **Log** to compare ratios.
-  Zero counts appear as gaps on the log scale.
+  Log uses a separate zero baseline so lines stay connected through idle periods.
 - Drag across the chart to zoom, or pin a point and choose **Zoom to week**.
   Move or resize the window below the chart to explore other dates. **All**
   restores the dashboard’s selected range. Up to 31 days, each point represents

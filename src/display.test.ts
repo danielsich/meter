@@ -16,11 +16,19 @@ test('linear tokens use a zero baseline and log tokens space decades equally', (
   assert.equal(linear.y(0), 100);
   assert.equal(linear.y(500), 50);
   const log = tokenAxis(values, true);
-  assert.equal(log.y(0), null);
-  assert.equal(log.y(10), 100);
-  assert.equal(log.y(100), 50);
+  assert.equal(log.ticks[0], 0);
+  assert.equal(log.y(0), 100);
+  assert.ok(log.y(10) < log.y(0));
+  assert.equal(log.y(10) - log.y(100), log.y(100) - log.y(1000));
   assert.equal(log.y(1000), 0);
-  assert.ok(log.ticks.every(t => t > 0));
+});
+
+test('sparse log series reach zero even when the axis only receives positive counts', () => {
+  const { y } = tokenAxis([100_000, 1_000_000, 70_000_000], true);
+  const points = [0, 100_000, 0, 0, 70_000_000, 0].map(y);
+  assert.ok(points.every(Number.isFinite));
+  assert.deepEqual(points, [100, y(100_000), 100, 100, y(70_000_000), 100]);
+  assert.ok(points[1] < 100 && points[1] > points[4]);
 });
 
 test('both scales handle empty ranges, a single point and wide spreads', () => {
@@ -28,8 +36,8 @@ test('both scales handle empty ranges, a single point and wide spreads', () => {
     for (const values of [[], [0], [1], [1000], [1, 2e11]]) {
       const { ticks, y } = tokenAxis(values, log);
       assert.ok(ticks.length >= 2 && ticks.length <= 8);
-      for (const t of [...ticks, ...values.filter(n => n > 0)]) {
-        const pos = y(t)!;
+      for (const t of [...ticks, ...values]) {
+        const pos = y(t);
         assert.ok(Number.isFinite(pos) && pos >= 0 && pos <= 100);
       }
     }

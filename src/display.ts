@@ -119,7 +119,7 @@ export function duration(minutes: number): string {
   return whole < 60 ? whole + 'm' : formatNumber(Math.floor(whole / 60)) + 'h ' + whole % 60 + 'm';
 }
 
-/** Vertical position as a percentage from the top. Logarithms exclude zero. */
+/** Vertical position as a percentage from the top, with zero at the baseline. */
 export function tokenAxis(values: Iterable<number>, log: boolean) {
   let min = Infinity;
   let max = 0;
@@ -137,13 +137,16 @@ export function tokenAxis(values: Iterable<number>, log: boolean) {
   const low = max ? Math.floor(Math.log10(min)) : 0;
   const high = Math.max(low + 1, Math.ceil(Math.log10(max)));
   const stride = Math.ceil((high - low) / 5);
-  const ticks = [];
+  // Reserve a separate baseline below the lowest positive decade. This keeps
+  // ratios accurate above zero and paths continuous through idle periods.
+  const positiveHeight = 88;
+  const ticks = [0];
   for (let power = low; power < high; power += stride) {
     for (const factor of high - low <= 2 ? [1, 2, 5] : [1]) ticks.push(factor * 10 ** power);
   }
   ticks.push(10 ** high);
   return {
     ticks,
-    y: (n: number) => n > 0 ? 100 * (high - Math.log10(n)) / (high - low) : null,
+    y: (n: number) => n > 0 ? positiveHeight * (high - Math.log10(n)) / (high - low) : 100,
   };
 }

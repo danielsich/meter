@@ -33,24 +33,23 @@ const dayLabel = (day: number) => shortDate(ordinalToDateStr(day));
 const xAt = (i: number, length: number) => length === 1 ? 50 : 100 * i / (length - 1);
 
 /** Shape-preserving cubic interpolation. Flat tangents at extrema prevent invented peaks. */
-function trace(heights: (number | null)[], color: string) {
+function trace(heights: number[], color: string) {
   const x = (i: number) => xAt(i, heights.length);
   const tangent = (i: number) => {
     const before = heights[i - 1], current = heights[i], after = heights[i + 1];
-    if (before == null || current == null || after == null) return 0;
+    if (i === 0 || i === heights.length - 1) return 0;
     const a = current - before, b = after - current;
     return a * b <= 0 ? 0 : 2 * a * b / (a + b);
   };
   let path = '', dots = '';
   heights.forEach((y, i) => {
-    if (y === null) return;
     const previous = heights[i - 1];
-    if (previous == null) path += `M${x(i)},${y}`;
+    if (i === 0) path += `M${x(i)},${y}`;
     else {
       const dx = (x(i) - x(i - 1)) / 3;
       path += `C${x(i - 1) + dx},${previous + tangent(i - 1) / 3} ${x(i) - dx},${y - tangent(i) / 3} ${x(i)},${y}`;
     }
-    if (heights.length <= 18 || previous == null || heights[i + 1] == null) {
+    if (heights.length <= 18 || i === 0 || i === heights.length - 1) {
       dots += `<circle cx="${x(i)}%" cy="${y}%" r="3"/>`;
     }
   });
@@ -96,7 +95,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
         </div>` : '<small>By provider</small>'}
         <div class="wk-switch" role="group" aria-label="Token scale">
           <button type="button" data-scale="linear" title="Equal distances show equal token differences">Linear</button>
-          <button type="button" data-scale="log" title="Equal distances show equal ratios. Zeros appear as gaps.">Log</button>
+          <button type="button" data-scale="log" title="Compare ratios between positive counts. Zero has its own baseline.">Log</button>
         </div>
       </div>
     </div>
@@ -208,7 +207,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
       cursor.style.left = xAt(index, periods.length) + '%';
       cursor.innerHTML = series.map(({ key, color }) => {
         const y = axis.y(counts.get(key)?.total ?? 0);
-        return y === null ? '' : `<i style="top:${y}%;background:${color}"></i>`;
+        return `<i style="top:${y}%;background:${color}"></i>`;
       }).join('');
     }
     ranked = [...series].sort((a, b) =>
@@ -273,7 +272,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     find('.wk-plot').hidden = shareView;
     ring.hidden = !shareView;
     find('[data-scale]').parentElement!.hidden = shareView;
-    hint.textContent = shareView ? 'Drag to adjust range' : log ? 'Zeros appear as gaps' : 'Drag to zoom';
+    hint.textContent = shareView ? 'Drag to adjust range' : 'Drag to zoom';
     buttons.forEach(button => button.setAttribute('aria-pressed', String(
       button.dataset.view ? button.dataset.view === (shareView ? 'share' : 'trend') :
       button.dataset.group ? button.dataset.group === group : button.dataset.scale === (log ? 'log' : 'linear')
