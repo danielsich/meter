@@ -131,7 +131,7 @@ function sessionRhythmHTML(sessions: SessionEntry[], metric: ChartMetric): strin
       const tip = usePrompts
         ? `${formatNumber(session.prompts)} prompts · ${formatMinutes(session.minutes)}`
         : `${formatMinutes(session.minutes)} · ${formatNumber(session.prompts)} prompts`;
-      return `<circle cx="${cx}%" cy="${cy}%" r="3.5" fill="var(--accent)" opacity="0.52"><title>${escapeHtml(start.toLocaleString())} · ${escapeHtml(tip)}</title></circle>`;
+      return `<circle cx="${cx}%" cy="${cy}%" r="3.5" fill="var(--accent)" opacity="0.52"><title>${escapeHtml(start.toLocaleString('en-US'))} · ${escapeHtml(tip)}</title></circle>`;
     })
     .join('');
 

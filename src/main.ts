@@ -1,3 +1,5 @@
+import { renderReportIndex, type ReportFlag } from './report-index';
+import { reportKeys } from './report-data';
 import { renderExplorer } from './explore';
 import './styles.css';
 import { usageHTML } from './usage-view';
@@ -262,7 +264,7 @@ function clearDashboard() {
   el('export')!.onclick = null;
   el('meta')!.title = '';
   clear('error');
-  clear('stage', 'timeline', 'meter', 'explore', 'usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
+  clear('report-index', 'stage', 'timeline', 'meter', 'explore', 'usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
   document.querySelector('.section-head')?.setAttribute('hidden', '');
   document.querySelector('.tokens')?.setAttribute('hidden', '');
   _rawData = _compareData = _currentSource = null;
@@ -280,7 +282,36 @@ function renderError(headline: string, detail: string): void {
     </div>`;
 }
 
+function openReport(flag: ReportFlag) {
+  const usage = flag === 'tools' || flag === 'skills';
+  const section = document.querySelector<HTMLElement>(
+    flag === 'tokens' ? '.tokens' : usage ? '#usage' : '#explore',
+  )!;
+  let target: HTMLElement | null;
+  let button: HTMLButtonElement | null = null;
+  if (flag === 'tokens') {
+    target = section.querySelector('h2, summary');
+  } else if (flag === 'tools' || flag === 'skills') {
+    target = section.querySelector(`[data-usage="${flag}"] h3`);
+  } else {
+    const view = 10 + reportKeys.indexOf(flag);
+    button = section.querySelector<HTMLButtonElement>(`nav button[value="${view}"]`);
+    target = button ? section.querySelector('.ex-panel') : null;
+  }
+  if (!target) return false;
+  visit(flag === 'tokens' ? 'tokens' : usage ? 'projects' : 'reports');
+  const details = section instanceof HTMLDetailsElement ? section : section.querySelector('details.ex-shell');
+  if (details instanceof HTMLDetailsElement) details.open = true;
+  button?.click();
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  const anchor = usage ? target.closest('section') ?? section : section;
+  anchor.scrollIntoView({ block: 'start' });
+  return true;
+}
+
 function renderMeta(data: ClockworkExport, source: Source, compare?: ClockworkExport | null): void {
+  renderReportIndex(el('report-index')!, compare ? [data, compare] : [data], openReport);
   const meta = el('meta');
   if (!meta) return;
   meta.title = 'Updated ' + formatGeneratedAt(data.generated_at) + ' (local time)';
@@ -322,6 +353,7 @@ function show(data: ClockworkExport, source: Source): void {
     return;
   }
   data = normalizePrompts(data);
+  clear('meter');
   _rawData = data;
   _compareData = null;
   _currentSource = source;

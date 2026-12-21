@@ -28,6 +28,14 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
+- **Inside this export** lists the seven optional Clockwork reports and
+  their CLI flags. It checks the full export for report data, including
+  measured zeros. Select an available report to view it with the current
+  filters. A comparison marks reports present in only one file.
+- Expanding a project keeps the selection in memory. **Copy link** explicitly
+  includes the project ID in the URL fragment. Opening the link requires
+  the matching data and removes the identifier from the address bar once found.
+
 - **Overview** turns your export into a 3D activity ring. Follow the colors
   clockwise along the UTC timeline. Each sector represents a day, or a block
   of weeks when the history exceeds 90 days. The height above the base

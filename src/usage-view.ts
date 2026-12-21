@@ -35,7 +35,7 @@ export function usageHTML({ tools, skills }: AssistantUsage) {
         <div class="mix-bar">${segment(calls, peak, 'calls')}</div>
       </div>`,
     );
-    html += `<section>
+    html += `<section data-usage="tools">
       <h3>Tool calls <span>${formatNumber(tools.calls)}</span></h3>
       <p>${tools.errors === null ? 'No error counts reported' : formatNumber(tools.errors) + (tools.errors === 1 ? ' flagged error' : ' flagged errors')}${tools.retries == null ? '' : ' · ' + formatNumber(tools.retries) + (tools.retries === 1 ? ' retry' : ' retries')} · Codex errors${showRetries ? ' and retries' : ''} are unknown.</p>
       <div class="usage-line labels${extra}"><span>Tool</span><span>Calls · share</span><span>Errors</span>${showRetries ? '<span>Retries</span>' : ''}</div>
@@ -66,7 +66,7 @@ export function usageHTML({ tools, skills }: AssistantUsage) {
         <p>${counts}<br>First ${date(row.first)} · Last ${date(row.last)} UTC</p>
       </details>`;
     });
-    html += `<section>
+    html += `<section data-usage="skills">
       <h3>Skill uses <span>${formatNumber(skills.uses)}</span></h3>
       <p class="mix-key">${legend}</p>
       <div class="usage-line labels skill-labels"><span>Skill</span><span>Uses</span></div>
