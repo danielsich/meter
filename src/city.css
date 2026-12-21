@@ -143,7 +143,7 @@
   position:absolute;
   inset:0;
   cursor:grab;
-  touch-action:pan-y;
+  touch-action:none;
   width:100%;
   height:100%;
   display:block;
@@ -182,6 +182,8 @@
   border-radius:6px;
 }
 .camera { position:absolute; right:3vw; bottom:14px; }
+.zoom-level { font:.75rem var(--mono); min-width:5ch; text-align:center; color:var(--paper); }
+.camera button:disabled { opacity:.4; cursor:default; }
 .mobile-guide { display:none; }
 .city-toolbar button,.camera button {
   cursor:pointer;
@@ -193,7 +195,7 @@
   border-radius:4px;
 }
 .camera button { font:1.28rem var(--display); display:grid; place-content:center; width:36px; height:36px; }
-.city-toolbar button:hover,.camera button:hover { background:var(--channel); color:var(--paper); }
+.city-toolbar button:hover,.camera button:enabled:hover { background:var(--channel); color:var(--paper); }
 .city-toolbar [aria-pressed=true] { color:var(--accent); background:var(--accent-fill); }
 .city-caption { grid-column:1/-1; display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:.8rem; }
 #timeline:not(:empty) { border-top: 1px solid var(--line); padding-top:20px; margin-top:22px; }

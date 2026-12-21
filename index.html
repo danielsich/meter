@@ -68,7 +68,10 @@
                 <span class="pin" hidden></span>
                 <div class="camera" role="group" aria-label="Camera">
                   <button value="out" title="Zoom out" aria-label="Zoom out">−</button>
+                  <span class="zoom-level">100%</span>
                   <button value="in" title="Zoom in" aria-label="Zoom in">+</button>
+                  <button value="up" title="Tilt up" aria-label="Tilt up"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="m2 11 6-6 6 6"/></svg></button>
+                  <button value="down" title="Tilt down" aria-label="Tilt down"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="m2 5 6 6 6-6"/></svg></button>
                   <button value="turn" title="Rotate" aria-label="Rotate">↻</button>
                   <button value="reset" title="Reset camera" aria-label="Reset camera"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4"/></svg></button>
                 </div>
@@ -76,7 +79,7 @@
             </div>
             <div class="city-caption">
               <span class="map-key"></span>
-              <span id="city-tip">Drag to rotate · Click a tower or use arrow keys</span>
+              <span id="city-tip">Drag to orbit · Scroll or pinch to zoom · Click a tower to inspect</span>
             </div>
           </div>
           <div id="timeline"></div>

@@ -57,8 +57,11 @@ and never uploads it. The deployed site has no way to publish personal data.
   the raw shares on both scales. A dash indicates missing assistant data.
   Roof details and street lights are decorative. The map shows up to 192
   positive measurements, highest first. All records still count in the totals.
-  Drag to rotate, use the camera buttons to zoom and select a tower to inspect
-  its numbers. Step through ranks with the arrows. With the city focused,
+  Drag sideways to rotate or up and down to tilt. Scroll or pinch over the
+  skyline to zoom (55% to 400%). Shift-drag or move two fingers together to
+  pan when zoomed in. Select a tower to inspect its numbers. The camera
+  buttons and +/− keys zoom in on the selected tower. With the city focused,
+  use the arrow keys to step through ranks or Shift+arrows to rotate and tilt.
   Home or Escape resets the view, End selects the last tower and Enter opens
   the matching project. You can also click the selected project name.
 - **Reports** groups ten core views and five optional views by subject.

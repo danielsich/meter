@@ -1,13 +1,12 @@
 import { cityData, measures, skyline, type Measure, type Group, type Scale } from './skyline-data';
-import { drawCity } from './skyline-scene';
+import { home, magnify, orbit, minZoom, maxZoom, minTilt, maxTilt, type Point } from './skyline-camera';
+import { drawCity, projection } from './skyline-scene';
 import type { RangePreset } from './stats';
 import type { ProjectChart } from './project-rows';
 import { formatMinutes, formatNumber, formatTokens } from './display';
 import { escapeHtml } from './validate';
 
-const initialAngle = .61;
-let angle = initialAngle;
-let zoom = 1;
+let camera = home;
 let measure: Measure = 'minutes';
 let group: Group = 'projects';
 let scale: Scale = 'linear';
@@ -36,6 +35,9 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
   const legend = host.querySelector<HTMLElement>('.map-key')!;
   const measuresBar = host.querySelector<HTMLElement>('.measures')!;
   const controls = host.querySelector<HTMLElement>('.camera')!;
+  const zoomLevel = controls.querySelector<HTMLElement>('.zoom-level')!;
+  const buttons = (action: string) => controls.querySelector<HTMLButtonElement>(`[value="${action}"]`)!;
+  let focusTower = false;
   let layout: ReturnType<typeof skyline>;
   let picked = 0;
   let hits: ReturnType<typeof drawCity> = [];
@@ -44,10 +46,24 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
 
   function redraw() {
     frame = 0;
-    if (!canvas.clientWidth) return;
-    hits = drawCity(canvas, layout.towers, angle, zoom, picked);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || h <= 56 || !layout.towers.length) return;
+    if (focusTower && camera.zoom > 1) {
+      // Keep the selected roof in view even if the previous rank was across town.
+      const { project, height } = projection(w, h, layout.towers, camera);
+      const tower = layout.towers[picked];
+      const roof = project(tower.x, tower.z, Math.max(2, tower.fraction * height));
+      camera = magnify(camera, 1, { x: roof.x / w - .5, y: roof.y / h - .5 }, { x: 0, y: -.15 });
+    }
+    focusTower = false;
+    hits = drawCity(canvas, layout.towers, camera, picked);
+    zoomLevel.textContent = Math.round(camera.zoom * 100) + '%';
+    buttons('in').disabled = camera.zoom >= maxZoom;
+    buttons('out').disabled = camera.zoom <= minZoom;
+    buttons('up').disabled = camera.tilt >= maxTilt;
+    buttons('down').disabled = camera.tilt <= minTilt;
     const anchor = hits.find(h => h.index === picked);
-    if (!anchor) return;
+    if (!anchor) { label.hidden = true; return; }
     label.style.left = Math.max(45, Math.min(canvas.clientWidth - 45, anchor.x)) + 'px';
     label.style.top = Math.max(50, anchor.y) + 'px';
     label.hidden = anchor.x < 0 || anchor.x > canvas.clientWidth || anchor.y < 0 || anchor.y > canvas.clientHeight;
@@ -55,7 +71,8 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
   function queue() {
     if (!disposed && !frame) frame = requestAnimationFrame(redraw);
   }
-  function select(index: number) {
+  function select(index: number, focus = true) {
+    focusTower = focus;
     picked = index;
     const { info: t, codexShare } = layout.towers[index];
     const value = formatValue(t[measure]);
@@ -84,8 +101,7 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     queue();
   }
   function reset() {
-    angle = initialAngle;
-    zoom = 1;
+    camera = home;
     queue();
   }
   function mount() {
@@ -134,6 +150,7 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     scale = button.value as Scale;
     pressed(scaleBar, scale);
     layout = skyline(data.all, measure, scale);
+    focusTower = true;
     hits = [];
     queue();
   };
@@ -143,20 +160,33 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     const size = layout.towers.length;
     select((picked + Number(button.value) + size) % size);
   };
+  function adjust(action: string) {
+    switch (action) {
+      case 'reset': reset(); return;
+      case 'turn': camera = orbit(camera, Math.PI / 4, 0); break;
+      case 'left': camera = orbit(camera, -.15, 0); break;
+      case 'right': camera = orbit(camera, .15, 0); break;
+      case 'up': camera = orbit(camera, 0, .14); break;
+      case 'down': camera = orbit(camera, 0, -.14); break;
+      case 'in': case 'out':
+        camera = magnify(camera, action === 'in' ? 1.25 : .8, { x: 0, y: 0 });
+        break;
+    }
+    focusTower = true;
+    queue();
+  }
   controls.onclick = event => {
     const button = (event.target as Element).closest('button');
-    if (!button) return;
-    switch (button.value) {
-      case 'reset': reset(); break;
-      case 'turn': angle += Math.PI/4; break;
-      case 'in': zoom = Math.min(1.7,zoom+.15); break;
-      case 'out': zoom = Math.max(.55,zoom-.15); break;
-    }
-    queue();
+    if (button) adjust(button.value);
   };
   canvas.onkeydown = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const end = layout.towers.length - 1;
-    switch (event.key) {
+    if (event.shiftKey && event.key.startsWith('Arrow')) {
+      adjust(event.key.slice(5).toLowerCase());
+    } else switch (event.key) {
+      case '+': case '=': adjust('in'); break;
+      case '-': adjust('out'); break;
       case 'ArrowLeft': case 'ArrowDown': select(Math.max(0,picked-1)); break;
       case 'ArrowUp': case 'ArrowRight': select(Math.min(end,picked+1)); break;
       case 'Home': case 'Escape': reset(); select(0); break;
@@ -166,28 +196,64 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     }
     event.preventDefault();
   };
-  let drag: { x:number; angle:number; moved:boolean } | undefined;
+
+  function local(a: Point, b = a): Point {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: ((a.x + b.x) / 2 - box.left) / box.width - .5,
+      y: ((a.y + b.y) / 2 - box.top) / box.height - .5,
+    };
+  }
+  function wheel(event: WheelEvent) {
+    if (!event.deltaY) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+    const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? .009 : .002));
+    const next = magnify(camera, factor, local({ x: event.clientX, y: event.clientY }));
+    if (next.zoom === camera.zoom && !event.ctrlKey) return;
+    event.preventDefault();
+    camera = next;
+    queue();
+  }
+  canvas.addEventListener('wheel', wheel, { passive: false });
+
+  const pointers = new Map<number, Point>();
+  let moved = false;
   canvas.onpointerdown = event => {
+    if (event.button !== 0 || pointers.size >= 2) return;
     canvas.setPointerCapture(event.pointerId);
-    drag = { x:event.clientX, angle, moved:false };
+    moved = pointers.size > 0;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   };
   canvas.onpointermove = event => {
-    if (!drag || Math.abs(drag.x-event.clientX) < 4) return;
-    drag.moved = true;
-    angle = drag.angle+(drag.x-event.clientX)*.009;
+    const prev = pointers.get(event.pointerId);
+    if (!prev) return;
+    const next = { x: event.clientX, y: event.clientY };
+    const dx = prev.x - next.x, dy = prev.y - next.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    pointers.set(event.pointerId, next);
+    if (pointers.size === 2) {
+      const other = [...pointers.values()].find(p => p !== next)!;
+      const distance = (p: Point) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));
+      camera = magnify(camera, distance(next) / distance(prev), local(prev, other), local(next, other));
+    } else if (event.shiftKey && camera.zoom > 1) {
+      camera = magnify(camera, 1, local(prev), local(next));
+    } else {
+      camera = orbit(camera, dx * .009, dy * .006);
+    }
     queue();
   };
   canvas.onpointerup = event => {
-    if (drag && !drag.moved) {
-      const ctx = canvas.getContext('2d')!;
-      const box = canvas.getBoundingClientRect();
-      const hit = hits.find(h => ctx.isPointInPath(h.path,
-        (event.clientX-box.left)*canvas.width/box.width, (event.clientY-box.top)*canvas.height/box.height));
-      if (hit) select(hit.index);
-    }
-    drag = undefined;
+    if (!pointers.delete(event.pointerId) || moved) return;
+    const ctx = canvas.getContext('2d')!;
+    const box = canvas.getBoundingClientRect();
+    const hit = hits.find(h => ctx.isPointInPath(h.path,
+      (event.clientX-box.left)*canvas.width/box.width, (event.clientY-box.top)*canvas.height/box.height));
+    if (hit) select(hit.index, false);
   };
-  canvas.onlostpointercapture = () => { drag = undefined; };
+  canvas.onpointercancel = canvas.onlostpointercapture = event => {
+    pointers.delete(event.pointerId);
+  };
   const observer = new ResizeObserver(queue);
   observer.observe(canvas);
   mount();
@@ -196,7 +262,9 @@ export function renderCity(host: HTMLElement, chart: ProjectChart, preset: Range
     observer.disconnect();
     cancelAnimationFrame(frame);
     canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onkeydown = null;
-    canvas.onlostpointercapture = null;
+    canvas.onpointercancel = canvas.onlostpointercapture = null;
+    canvas.removeEventListener('wheel', wheel);
+    pointers.clear();
     grouping.onclick = scaleBar.onclick = measuresBar.onclick = controls.onclick = rank.onclick = null;
     rank.querySelector('span')!.textContent = '';
     legend.textContent = '';

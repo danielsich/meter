@@ -1,6 +1,6 @@
 import type { Buildings } from './skyline-data';
+import type { Camera, Point } from './skyline-camera';
 
-type Point = { x: number; y: number };
 type Hit = { x: number; y: number; index: number; path: Path2D };
 
 const amber = ['#ff9b38','#ffc170','#ffe2ab','#fff6da'];
@@ -13,39 +13,54 @@ function random(seed: number) {
   };
 }
 
-/**
- * Orthographic camera. All plots occupy disjoint, axis-aligned footprints,
- * so depth sorting lot centres before drawing their faces gives correct occlusion.
- * Use canvas paths so the same projection can hit-test and run without a GPU.
- */
-export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle: number, zoom: number, active: number) {
-  const ctx = canvas.getContext('2d')!;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+export function projection(w: number, h: number, buildings: Buildings, camera: Camera) {
   const small = w < 580;
-  const ratio = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = w * ratio;
-  canvas.height = h * ratio;
-  ctx.scale(ratio, ratio);
-  const hits: Hit[] = [];
-  if (!buildings.length || !w || !h) return hits;
+  const { angle, zoom, tilt } = camera;
   const cos = Math.cos(angle), sin = Math.sin(angle);
-  const pitch = small ? .37 : .31;
+  const defaultPitch = small ? .37 : .31;
+  const elevation = Math.asin(defaultPitch) + tilt;
+  const pitch = Math.sin(elevation);
   const depth = (x: number, z: number) => x * sin + z * cos;
   const lateral = (x: number, z: number) => x * cos - z * sin;
   const sorted = buildings.map(b => ({ ...b, d: depth(b.x, b.z) })).sort((a,b) => a.d - b.d);
   const extent = Math.max(2.5, ...sorted.map(b => Math.abs(lateral(b.x, b.z)) + .65));
   const front = Math.max(1.7, sorted.at(-1)!.d + .9);
-  const scale = zoom * Math.min(w * .45 / extent, h * .33 / (front * pitch), small ? 48 : 72);
-  // Reserve space above the back row for the pin, including on log scale
-  // where short towers can be nearly as tall as the leader.
-  const ground = scale * pitch / zoom;
+  // Establish the building proportions once at the default elevation. Tilting
+  // projects ground depth by sine and vertical height by cosine.
+  const unit = Math.min(w * .45 / extent, h * .33 / (front * defaultPitch), small ? 48 : 72);
+  const ground = unit * defaultPitch;
   const available = h - 56 - front * ground;
-  const height = zoom * Math.min(h * .5, scale / zoom * 8,
+  const towerHeight = Math.min(h * .5, unit * 8,
     ...sorted.map(b => (available + b.d * ground) / b.fraction));
-  const highest = Math.max(...sorted.map(b => b.fraction * height / zoom - b.d * ground));
-  const base = (h + 36 + highest - front * ground) / 2;
+  const vertical = towerHeight * Math.cos(elevation) / Math.sqrt(1 - defaultPitch ** 2);
+  const highest = Math.max(...sorted.map(b => b.fraction * vertical - b.d * unit * pitch));
+  const lowest = front * unit * pitch;
+  const fit = Math.min(1, (h - 56) / (highest + lowest));
+  const scale = unit * fit * zoom;
+  const height = vertical * fit * zoom;
+  const centerX = w * (.5 + camera.x);
+  const base = h * (.5 + camera.y) + (18 + (highest - lowest) * fit / 2) * zoom;
   const project = (x: number, z: number, y = 0): Point =>
-    ({ x: w / 2 + lateral(x,z) * scale, y: base + depth(x,z) * scale * pitch - y });
+    ({ x: centerX + lateral(x,z) * scale, y: base + depth(x,z) * scale * pitch - y });
+  return { sorted, project, unit, fit, scale, height };
+}
+
+/**
+ * Orthographic camera. All plots occupy disjoint, axis-aligned footprints,
+ * so depth sorting lot centres before drawing their faces gives correct occlusion.
+ * Use canvas paths so the same projection can hit-test and run without a GPU.
+ */
+export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, camera: Camera, active: number) {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  ctx.scale(ratio, ratio);
+  const hits: Hit[] = [];
+  if (!buildings.length || !w || h <= 56) return hits;
+  const { sorted, project, unit, fit, scale, height } = projection(w, h, buildings, camera);
+  const { zoom } = camera;
   function face(points: Point[], fill?: string | CanvasGradient, stroke?: string, width = 1) {
     const path = new Path2D();
     points.forEach(p => path.lineTo(p.x,p.y));
@@ -62,6 +77,7 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
     return path;
   }
   function glow(p: Point, radius: number, color: string) {
+    if (p.x < -radius || p.x > w + radius || p.y < -radius || p.y > h + radius) return;
     const halo = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,radius);
     halo.addColorStop(0, color);
     halo.addColorStop(1, color.slice(0,7) + '00');
@@ -106,13 +122,14 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
   ctx.restore();
 
   for (const b of sorted) {
+    const pos = project(b.x,b.z);
+    const floors = Math.max(2,b.fraction * height);
+    if (pos.x < -scale || pos.x > w + scale || pos.y < -scale || pos.y - floors > h + scale) continue;
     const rng = random(311*b.index + 6);
     const chosen = b.index === active;
     // Upper blue floors show Codex's share of the raw measure, even on a log scale.
     const palette = b.codexShare >= .5 ? ice : amber;
-    const floors = Math.max(2,b.fraction * height);
     const half = .32 + rng() * .106;
-    const pos = project(b.x,b.z);
     const diamond = (r: number, y: number) =>
       [[-r,-r],[-r,r],[r,r],[r,-r]].map(([x,z]) => project(b.x+x,b.z+z,y));
     face(diamond(.486,0),'#1c344b','#5782a09e',.7);
@@ -135,11 +152,11 @@ export function drawCity(canvas: HTMLCanvasElement, buildings: Buildings, angle:
         if (windows && width > 1) {
           ctx.save();
           ctx.transform(1,(q.y-p.y)/width,0,1,p.x,p.y);
-          const cols = Math.max(1,Math.round(r*scale*.41));
+          const cols = Math.max(1,Math.round(r*unit*.41));
           const cell = width / cols;
-          const spacing = Math.max(2.5,scale*.096);
+          const spacing = Math.max(2.5,unit*.096) * fit * zoom;
           const density = .25+rng()*.5;
-          for (let y = 2; y < high-low-spacing; y += spacing) {
+          for (let y = 2 * fit * zoom; y < high-low-spacing; y += spacing) {
             const row = rng();
             const lights = (y + spacing / 2) / (high - low) < b.codexShare ? ice : amber;
             for (let col = 0; col < cols; col++) {
