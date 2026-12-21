@@ -46,9 +46,9 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
   ctx.scale(DPR, DPR);
 
   roundRect(ctx, 0, 0, W, H, 14);
-  ctx.fillStyle = '#151821';
+  ctx.fillStyle = '#f9f8f4';
   ctx.fill();
-  ctx.strokeStyle = '#2a2e3b';
+  ctx.strokeStyle = '#cfcec8';
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -57,23 +57,23 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
   const cW = cR - cL;
 
   ctx.font = `600 15px 'Space Grotesk', system-ui`;
-  ctx.fillStyle = '#f3f5fc';
+  ctx.fillStyle = '#1b1b19';
   ctx.fillText('meter   /   ' + scope, cL, 30, 500);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#a7bcff';
+  ctx.fillStyle = '#253bc9';
   ctx.fillText(providerA, cR - (providerB ? 150 : 0), 30, 139);
   if (providerB) {
-    ctx.fillStyle = '#7adecc';
+    ctx.fillStyle = '#b33412';
     ctx.fillText(providerB, cR, 30, 139);
   }
 
   ctx.font = `11px 'JetBrains Mono', monospace`;
-  ctx.fillStyle = '#8a97a2';
+  ctx.fillStyle = '#585854';
   ctx.textAlign = 'center';
   for (const tick of ticks) {
     const x = cL + (tick / axisMax) * cW;
     ctx.fillText(formatTick(tick), x, PT - 18);
-    ctx.strokeStyle = '#2a2e3b';
+    ctx.strokeStyle = '#cfcec8';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, PT - 13);
@@ -81,7 +81,7 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#2a2e3b';
+  ctx.strokeStyle = '#cfcec8';
   ctx.lineWidth = 1;
   ctx.globalAlpha = 0.6;
   for (const tick of ticks) {
@@ -98,24 +98,24 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
     const unit = cW / axisMax;
 
     roundRect(ctx, cL, y, cW, ROW_H, 9);
-    ctx.fillStyle = '#202430';
+    ctx.fillStyle = '#eae9e3';
     ctx.fill();
-    ctx.strokeStyle = '#2a2e3b';
+    ctx.strokeStyle = '#cfcec8';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = '#819fff';
+    ctx.fillStyle = '#253bc9';
     ctx.fillRect(cL, y + ROW_H - 6, project.minutesA * unit, 6);
-    ctx.fillStyle = '#7adecc';
+    ctx.fillStyle = '#b33412';
     ctx.fillRect(cL + project.minutesA * unit, y + ROW_H - 6, project.minutesB * unit, 6);
     ctx.restore();
 
     const mid = y + ROW_H / 2 + 2;
     ctx.textAlign = 'left';
     ctx.font = `500 14px 'Space Grotesk', system-ui`;
-    ctx.fillStyle = '#f3f5fc';
+    ctx.fillStyle = '#1b1b19';
     const maxNameWidth = providerB ? 245 : 410;
     let name = project.name.slice(0, 100);
     while (name.length > 3 && ctx.measureText(name).width > maxNameWidth) {
@@ -125,15 +125,15 @@ export function exportMeterPNG(chart: ProjectChart, scope: string): void {
     ctx.fillText(name, cL + 12, mid, maxNameWidth);
 
     ctx.font = `500 13px 'JetBrains Mono', monospace`;
-    ctx.fillStyle = '#f3f5fc';
+    ctx.fillStyle = '#1b1b19';
     ctx.textAlign = 'right';
     if (providerB) {
-      ctx.fillStyle = '#a7bcff';
+      ctx.fillStyle = '#253bc9';
       ctx.fillText(formatMinutes(project.minutesA), cL + 346, mid, 80);
-      ctx.fillStyle = '#7adecc';
+      ctx.fillStyle = '#b33412';
       ctx.fillText(formatMinutes(project.minutesB), cL + 442, mid, 80);
     }
-    ctx.fillStyle = '#f3f5fc';
+    ctx.fillStyle = '#1b1b19';
     ctx.fillText(formatMinutes(project.totalMinutes), cR - (showTokens ? 276 : 148), mid, 94);
     ctx.fillText(formatNumber(project.totalPrompts) + ' prompts', cR - (showTokens ? 140 : 12), mid, 126);
     if (showTokens) ctx.fillText(formatTokens(project.totalTokens ?? 0) + ' tokens', cR - 12, mid, 120);

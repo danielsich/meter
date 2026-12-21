@@ -10,7 +10,15 @@
   <body>
     <div id="app">
       <header class="masthead">
-        <div class="brand"><h1 class="mark"><img src="/favicon.svg" width="30" height="30" alt="">meter</h1><div id="meta" class="meta"></div></div>
+        <a class="mark" href="#overview"><img src="/favicon.svg" width="32" height="32" alt="">meter</a>
+        <nav id="sections" aria-label="Report sections">
+          <a href="#overview" aria-current="location">Overview</a>
+          <a href="#projects">Projects</a>
+          <a href="#activity">Activity</a>
+          <a href="#tokens">Tokens</a>
+          <a href="#usage">Tools<span> &amp; skills</span></a>
+          <a href="#explore">Explore</a>
+        </nav>
         <div class="actions">
           <button id="reset" class="btn ghost" type="button" hidden>Sample data</button>
           <button id="load" class="btn" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Open export</button>
@@ -23,27 +31,36 @@
         </div>
       </header>
 
-      <div class="context">
-        <span>Your file stays on your device.</span>
-      </div>
-      <main>
+      <main id="overview">
+        <div id="issue" role="alert"></div>
+        <div id="report">
+        <div class="intro">
+          <div>
+            <h1>Coding activity</h1>
+            <div id="meta" class="meta"></div>
+          </div>
         <div class="toolbar">
           <div id="range-bar" class="range-bar" role="group" aria-label="Date range"></div>
           <div id="provider-bar" class="range-bar provider-bar" role="group" aria-label="Assistant" hidden></div>
           <div id="session-bar"></div>
         </div>
-        <section class="overview">
-          <div class="summary">
-            <div id="readout" class="readout" aria-live="polite"></div>
-            <div class="recap-links">
-              <div id="recap-actions" class="actions"></div>
-              <button id="guide-toggle" type="button" aria-controls="howto" aria-expanded="false">Getting started</button>
-            </div>
+        </div>
+        <div id="readout" class="readout" aria-live="polite"></div>
+        <section id="timeline" aria-label="Project timeline"></section>
+        <aside class="guide">
+          <div class="guide-intro">
+            <button id="guide-toggle" type="button" aria-controls="howto" aria-expanded="false">Use your own data</button>
+            <span>Files stay in this tab.</span>
           </div>
-          <div id="cassette" aria-hidden="true" hidden>
-            <canvas width="1200" height="750"></canvas>
+          <div class="cmd">
+            <pre><code>clockwork both export --all &gt; clockwork-data.json</code></pre>
+            <button class="cmd-copy" type="button" title="Copy command" aria-label="Copy export command">
+              <svg class="i-copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="13" height="13" x="9" y="9" /><path d="M5 15H2V2h13v3" /></svg>
+              <svg class="i-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            </button>
           </div>
-        </section>
+          <div id="recap-actions" class="actions"></div>
+        </aside>
         <div id="howto" class="howto" hidden>
           <div class="howto-body">
             <ol>
@@ -73,21 +90,22 @@
             </ol>
           </div>
         </div>
-        <div id="timeline"></div>
-        <section id="explore" aria-label="Explore workflow"></section>
-        <div class="section-head">
-          <h2>Projects</h2>
-          <div class="actions">
-            <button id="export" class="btn ghost" type="button">Export PNG</button>
+        <section id="projects">
+          <div class="section-head">
+            <h2>Projects</h2>
+            <div id="project-key"></div>
+            <button id="export" class="btn ghost" type="button">Export PNG ↓</button>
           </div>
-        </div>
-        <div id="meter" class="panel"></div>
-        <div id="usage"></div>
+          <div id="meter" class="panel"></div>
+        </section>
         <section id="activity" class="activity"></section>
-        <details class="tokens" open hidden>
+        <details id="tokens" class="tokens" open hidden>
           <summary>Token usage <span></span></summary>
           <div id="token-usage" class="token-usage"></div>
         </details>
+        <section id="usage"></section>
+        <section id="explore" aria-label="Explore workflow"></section>
+        </div>
       </main>
       <footer class="site-footer">
         <span>© 2026 Daniel Sich</span>

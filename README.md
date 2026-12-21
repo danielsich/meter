@@ -5,7 +5,11 @@
 [![Live](https://img.shields.io/badge/live-meter.danielsich.com-blue)](https://meter.danielsich.com)
 
 A static dashboard for the [clockwork CLI](https://github.com/danielsich/clockwork).
-It displays clockwork exports in a Vite and TypeScript frontend.
+This editorial edition turns Clockwork exports into an interactive report.
+The overview presents time, prompts, sessions, projects and available token
+totals above a project streamgraph. Use the fixed section links to jump to
+Projects, Activity, Tokens, Tools & skills or Explore. The site uses TypeScript
+and Vite with no runtime dependencies.
 GitHub Actions deploys the compiled site to GitHub Pages. This repository does
 not contain the clockwork CLI itself.
 
@@ -28,8 +32,18 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
-- **Explore** has ten core views and five optional views. Choose a view below the timeline or collapse
-  the section to go straight to Projects. It follows the main date, assistant
+- **Project flow** uses band thickness for time logged, prompts or tokens
+  by project. Each interval spans the same number of UTC days, except the
+  last one, which can be shorter. The graph uses up to 20 intervals and
+  six bands. If there are more than six projects, the five largest by time
+  keep their own bands and the rest share one. Changing the measure keeps
+  the order. Hover to inspect totals, click or tap to pin a date, and
+  select a name to isolate its band. With the chart focused, use arrow
+  keys or Home and End to inspect dates. Escape or Reset restores the full
+  view. Curves interpolate between interval totals. The token switch needs
+  daily token data for all active tracks.
+- **Explore** has ten core views and five optional views. Choose a view in
+  the navigation beside the report. It follows the main date, assistant
   and session filters. When comparing two files, select either file or both.
   The sample includes both activity and human prompt timestamps.
 - **Multitrack** opens on the busiest local day by record count. Use the
@@ -150,10 +164,9 @@ and never uploads it. The deployed site has no way to publish personal data.
 - Load any `clockwork/v1`, `clockwork/v2`, or `clockwork/v3` file with the file picker or by dragging it onto the
   page. The file stays in your browser.
 
-The charts use CSS and inline SVG. Scrub the timeline with a pointer or the
-arrow keys to read a date and duration. The cassette uses a locally bundled,
-lazy-loaded Three.js scene on WebGL 2 devices and a flat canvas preview elsewhere. If an export omits a field, meter hides the affected view and
-explains what data it needs.
+The charts use CSS and inline SVG. Canvas draws the posters and illustrated
+recap. If an export omits a field, meter hides the affected view or explains
+what data it needs.
 
 ## Load your own export
 
@@ -290,11 +303,14 @@ meter/
 ├─ public/
 │  ├─ privacy.html           # GDPR Art. 13 privacy notice
 │  ├─ imprint.html           # § 18(1) MStV / § 5 DDG imprint
-│  ├─ licenses.html          # Three.js and font licences
+│  ├─ licenses.html          # self-hosted font licences
 │  ├─ fonts/                 # self-hosted Space Grotesk + JetBrains Mono
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
+│  ├─ flow-data.ts           # UTC intervals, project totals and ribbon geometry
+│  ├─ flow.ts                # interactive project streamgraph
+│  ├─ edition.css            # editorial layout, type and colour system
 │  ├─ explore.ts             # workflow view selection and availability
 │  ├─ explore-data.ts        # track intervals, transitions and metrics
 │  ├─ explore-events.ts      # day replay, prompt gaps and ribbon diagrams

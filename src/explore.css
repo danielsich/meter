@@ -45,7 +45,7 @@
 .ex-rank b {font:.76rem var(--mono);text-align:right}
 .ex-changes {display:flex; height:4px; background:var(--channel);border-radius:3px;overflow:hidden;margin:.25rem 0 .7rem}
 .ex-changes i {background:var(--fresh)}
-.ex-changes i+i {background:#fcb07b}
+.ex-changes i+i {background:#c83914}
 .ex-report h4 { border-top:1px solid var(--line); margin-top:1rem; padding-top:.9rem; }
 .ex-heat { margin-top:5px; background:var(--channel); height:14px; gap:1px; border-radius:3px; }
 .ex-heat i {height:100%}
@@ -60,7 +60,7 @@
 .ex-track small { display:block; font-size:.72rem; }
 .ex-roll { position:relative; height:44px; background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12.5%),var(--ink); }
 .ex-roll::after { content:''; position:absolute; inset-block:0; left:var(--pos); width:1px; background:var(--paper); pointer-events:none; }
-.ex-roll::before { content:''; position:absolute; inset:0 0 0 var(--pos); background:#0d0f15ae; pointer-events:none; }
+.ex-roll::before { content:''; position:absolute; inset:0 0 0 var(--pos); background:#f9f8f4ae; pointer-events:none; }
 .ex-roll svg,.ex-links svg { width:100%; height:100%; display:block; }
 .ex-links { display:grid; grid-template-columns:28% auto 28%; margin:1.2rem 0; }
 .ex-links > div { position:relative; }

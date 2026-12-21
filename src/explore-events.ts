@@ -60,7 +60,7 @@ export function multitrack(host: HTMLElement, projects: Project[], gap: number) 
     <div class="ex-read"></div>` +
     note(
       detailed
-        ? 'Tall white marks are your prompts. Short marks show other activity, including tool results. Shading groups records by idle gap within the day. Overlap counts simultaneous spans once.'
+        ? 'Tall black marks are your prompts. Short marks show other activity, including tool results. Shading groups records by idle gap within the day. Overlap counts simultaneous spans once.'
         : 'Showing session spans. A raw Clockwork 0.4+ export adds individual activity marks and an adjustable idle gap.',
     );
   let date = busy;
@@ -111,7 +111,7 @@ export function multitrack(host: HTMLElement, projects: Project[], gap: number) 
         .map(({ p, spans, human, other }) => {
           const color = tint(assistant(p));
           const marks = (list: number[], h: number) =>
-            `<path stroke="${h === 16 ? '#f3f5fc' : color}" stroke-width="${h === 16 ? 2 : 1.4}" vector-effect="non-scaling-stroke" d="${list.map((t) => 'M' + x(t).toFixed(3) + ' ' + (20 - h) + 'v' + 2 * h).join('')}"/>`;
+            `<path stroke="${h === 16 ? '#1b1b19' : color}" stroke-width="${h === 16 ? 2 : 1.4}" vector-effect="non-scaling-stroke" d="${list.map((t) => 'M' + x(t).toFixed(3) + ' ' + (20 - h) + 'v' + 2 * h).join('')}"/>`;
           const detail = p.prompts ? num(human.length) + ' prompts' : spans.length + ' spans';
           return `<div class="ex-track">${esc(name(p))}<small style="color:${color}">${esc(assistant(p))} · ${detail}</small></div>
           <div class="ex-roll"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">

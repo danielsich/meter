@@ -19,7 +19,8 @@ const track = dialog.querySelector<HTMLElement>('#recap-track')!;
 
 function openRecap(cards: RecapCard[], scope: string, file: ClockworkExport) {
   const tracklist = recapTracklist(file);
-  const stopSound = wireSound(dialog.querySelector<HTMLButtonElement>('#recap-sound')!, file);
+  const sound = dialog.querySelector<HTMLButtonElement>('#recap-sound')!;
+  const stopSound = wireSound(sound, file);
   const pen = canvas.getContext('2d')!;
   const duration = 7500;
   let index = 0, elapsed = 0, frame = 0, last = 0;
@@ -139,7 +140,8 @@ function openRecap(cards: RecapCard[], scope: string, file: ClockworkExport) {
     };
   };
   canvas.onlostpointercapture = () => { canvas.onpointerup = null; };
-  dialog.querySelector<HTMLButtonElement>('#recap-save')!.onclick = () => {
+  const save = dialog.querySelector<HTMLButtonElement>('#recap-save')!;
+  save.onclick = () => {
     playback(true);
     const link = document.createElement('a');
     link.download = `meter-recap-${current.kind}.png`;
@@ -149,6 +151,17 @@ function openRecap(cards: RecapCard[], scope: string, file: ClockworkExport) {
   dialog.onclose = () => {
     stopSound();
     cancelAnimationFrame(frame);
+    // Drop references to the export even if the visitor never opens another recap.
+    for (const button of [flip, back, next, play, save, sound]) button.onclick = null;
+    dialog.onclose = dialog.onkeydown = null;
+    jump.onchange = jump.onpointerdown = null;
+    canvas.onlostpointercapture = canvas.onpointerdown = canvas.onpointerup = null;
+    canvas.width = canvas.width;
+    canvas.removeAttribute('aria-label');
+    progress.removeAttribute('aria-label');
+    sound.removeAttribute('aria-label');
+    sound.removeAttribute('title');
+    for (const node of [progress, sound, jump, track]) node.replaceChildren();
   };
   show(0);
   dialog.showModal();
@@ -162,8 +175,7 @@ export function renderRecapActions(files: { view: ClockworkExport; source: Clock
   const actions = document.getElementById('recap-actions')!;
   actions.replaceChildren();
   if (sample || files.every(({ source }) => isSample(source))) {
-    actions.innerHTML = `<button class="btn" type="button" disabled aria-describedby="unlock">Play recap</button>
-      <p id="unlock"><button type="button" class="open-personal">Open your own export</button> to play your recap.</p>`;
+    actions.innerHTML = '<button type="button" class="open-personal">Open export to play recap ↗</button>';
     actions.querySelector<HTMLButtonElement>('.open-personal')!.onclick = () => document.getElementById('load')!.click();
     return;
   }
