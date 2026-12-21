@@ -1,4 +1,6 @@
-import type { ClockworkExport, DailyEntry, SessionEntry } from './clockwork';
+import { enhanceChoices } from './explore-controls';
+import type { ClockworkExport, ClockworkProject, DailyEntry, SessionEntry } from './clockwork';
+import { projectDays } from './report-data';
 import {
   buildScale,
   formatDayLabel,
@@ -157,55 +159,110 @@ function sessionRhythmHTML(sessions: SessionEntry[], metric: ChartMetric): strin
     </div>`;
 }
 
+type DailyMetric = {
+  label: string;
+  read: (day: DailyEntry) => number | undefined;
+  format: (n: number) => string;
+};
+
+function dayMetrics(tracks: ClockworkProject[]) {
+  const byDay = projectDays(tracks);
+  const seconds = (n: number) => n.toFixed(1) + 's';
+  return {
+    minutes: { label: 'Time', read: (d) => d.minutes, format: formatMinutes },
+    prompts: { label: 'Prompts', read: (d) => d.prompts, format: formatNumber },
+    tokens: { label: 'Tokens', read: (d) => d.tokens?.total, format: formatTokens },
+    calls: { label: 'Tool calls', read: (d) => d.tools?.calls, format: formatNumber },
+    retries: {
+      label: 'Claude retries',
+      read: (d) => byDay.get(d.date)?.retry?.retries,
+      format: formatNumber,
+    },
+    edits: { label: 'Edits', read: (d) => byDay.get(d.date)?.files?.edits, format: formatNumber },
+    added: { label: 'Lines added', read: (d) => byDay.get(d.date)?.files?.added, format: formatNumber },
+    deleted: { label: 'Lines deleted', read: (d) => byDay.get(d.date)?.files?.deleted, format: formatNumber },
+    context: { label: 'Peak context', read: (d) => byDay.get(d.date)?.context?.peak, format: formatTokens },
+    window: {
+      label: 'Peak window use',
+      read: (d) => byDay.get(d.date)?.context?.peakUse,
+      format: (n) => (100 * n).toFixed(1) + '%',
+    },
+    compactions: {
+      label: 'Compactions',
+      read: (d) => byDay.get(d.date)?.context?.compactions,
+      format: formatNumber,
+    },
+    turn: { label: 'Mean turn', read: (d) => byDay.get(d.date)?.latency?.turn.mean, format: seconds },
+    first: {
+      label: 'Mean first response',
+      read: (d) => byDay.get(d.date)?.latency?.first.mean,
+      format: seconds,
+    },
+    spawns: { label: 'Claude spawns', read: (d) => byDay.get(d.date)?.agents?.spawns, format: formatNumber },
+    agentTokens: {
+      label: 'Subagent tokens',
+      read: (d) => byDay.get(d.date)?.agents?.tokens,
+      format: formatTokens,
+    },
+  } satisfies Record<string, DailyMetric>;
+}
+
 /** Per-day horizontal bar chart for one project's daily breakdown. */
-function dayBarsHTML(
-  daily: DailyEntry[],
-  metric: ChartMetric,
-  daySort: DaySort,
-  expanded: boolean,
-): string {
+function dayBarsHTML(daily: DailyEntry[], metric: DailyMetric, daySort: DaySort, expanded: boolean): string {
   const byDate = sortedDaily(daily);
-  const usePrompts = metric === 'prompts';
-  const useTokens = metric === 'tokens';
-  const valueOf = (day: DailyEntry) =>
-    useTokens ? (day.tokens?.total ?? 0) : usePrompts ? day.prompts : day.minutes;
+  const valueOf = (day: DailyEntry) => metric.read(day) ?? 0;
+  function order(a: DailyEntry, b: DailyEntry) {
+    const x = metric.read(a),
+      y = metric.read(b);
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+    return daySort === 'asc' ? x - y : y - x;
+  }
   const days =
-    daySort === 'asc' ? [...byDate].sort((a, b) => valueOf(a) - valueOf(b)) :
-    daySort === 'desc' ? [...byDate].sort((a, b) => valueOf(b) - valueOf(a)) :
-    daySort === 'recent' ? byDate.reverse() : byDate;
-  let max = 1;
+    daySort === 'asc' || daySort === 'desc'
+      ? [...byDate].sort(order)
+      : daySort === 'recent'
+        ? byDate.reverse()
+        : byDate;
+  let max = 0;
   for (const day of days) {
     const value = valueOf(day);
     if (value > max) max = value;
   }
   const visible = expanded ? days : days.slice(0, 5);
-  return visible.map(day => {
-    const width = ((valueOf(day) / max) * 100).toFixed(1);
-    const value = useTokens ? formatTokens(valueOf(day))
-      : usePrompts ? formatNumber(day.prompts) : formatMinutes(day.minutes);
-    const detail = useTokens
-      ? `${formatNumber(day.tokens?.responses ?? 0)} responses`
-      : usePrompts ? formatMinutes(day.minutes) : `${formatNumber(day.prompts)} prompts`;
-    return `<div class="daybar">
+  return visible
+    .map((day) => {
+      const width = ((valueOf(day) / (max || 1)) * 100).toFixed(1);
+      const value = metric.read(day) === undefined ? '—' : metric.format(valueOf(day));
+      const detail =
+        metric.label === 'Tokens'
+          ? `${formatNumber(day.tokens?.responses ?? 0)} responses`
+          : metric.label === 'Prompts'
+            ? formatMinutes(day.minutes)
+            : `${formatNumber(day.prompts)} prompts`;
+      return `<div class="daybar">
       <time title="${escapeHtml(day.date)}">${escapeHtml(formatDayLabel(day.date))}</time>
       <span class="db-track"><span style="width:${width}%"></span></span>
       <span class="db-value">${value}</span>
       <span class="db-detail">${detail}</span>
     </div>`;
-  }).join('');
+    })
+    .join('');
 }
 
 /** Keep project controls local so changing the chart preserves focus and scroll. */
-export function mountDailyChart(container: HTMLElement, daily: DailyEntry[]): void {
-  const hasTokens = daily.some(day => day.tokens);
+export function mountDailyChart(
+  container: HTMLElement,
+  daily: DailyEntry[],
+  tracks: ClockworkProject[],
+): void {
+  const metrics = dayMetrics(tracks);
+  const choices = Object.entries(metrics).filter(([, m]) => daily.some((day) => m.read(day) !== undefined));
   container.innerHTML = `
     <div class="chart-header">
       <h4>Daily activity</h4>
       <div class="chart-controls">
         <select aria-label="Daily metric">
-          <option value="minutes">Time</option>
-          <option value="prompts">Prompts</option>
-          ${hasTokens ? '<option value="tokens">Tokens</option>' : ''}
+          ${choices.map(([key, m]) => `<option value="${key}">${m.label}</option>`).join('')}
         </select>
         <select aria-label="Sort days">
           <option value="recent">Newest first</option>
@@ -222,11 +279,17 @@ export function mountDailyChart(container: HTMLElement, daily: DailyEntry[]): vo
   const bars = container.querySelector<HTMLElement>('.daybars')!;
   let expanded = false;
   function draw() {
-    bars.innerHTML = dayBarsHTML(daily, metric.value as ChartMetric, sort.value as DaySort, expanded);
+    bars.innerHTML = dayBarsHTML(
+      daily,
+      metrics[metric.value as keyof typeof metrics],
+      sort.value as DaySort,
+      expanded,
+    );
     more.textContent = expanded ? 'Show fewer days' : `Show all ${daily.length} days`;
     more.setAttribute('aria-expanded', String(expanded));
   }
   container.addEventListener('change', draw);
+  enhanceChoices(container);
   more.addEventListener('click', () => {
     expanded = !expanded;
     draw();
@@ -358,7 +421,7 @@ export function renderActivity(
 
   const heat = prompts
     ? `<div class="heat-wrap"><h3>When you work <small>Prompts · Local time</small></h3>${heatmapHTML(prompts)}</div>`
-    : `<div class="hint">Export with <code>clockwork both export --tokens --tools --skills</code> (default <code>--detail raw</code>) to see hourly activity.</div>`;
+    : `<div class="hint">Export with <code>clockwork both export --detail raw</code> to see hourly activity.</div>`;
 
   const sessions = allSessions(data);
   const scatter = sessions.length

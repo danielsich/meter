@@ -28,7 +28,64 @@ and never uploads it. The deployed site has no way to publish personal data.
 
 ## Features
 
-- **Play recap** turns the filtered export into up to 29 illustrated cards.
+- **Explore** has ten core views and five optional views. Choose a view below the timeline or collapse
+  the section to go straight to Projects. It follows the main date, assistant
+  and session filters. When comparing two files, select either file or both.
+  The sample includes both activity and human prompt timestamps.
+- **Multitrack** opens on the busiest local day by record count. Use the
+  calendar to jump to the latest or busiest day. The arrows skip inactive
+  days. Play or
+  scrub the day and adjust the idle gap to regroup records on each track.
+  This control only affects the replay. The sum of track spans can exceed
+  elapsed time. Overlap counts time covered by two or more spans once.
+  Single records have zero span, even when Clockwork credits a minute.
+- **Autonomy** counts other records after each human prompt on the same
+  project and assistant, ending at the next prompt or idle break. The
+  **Look, no hands** recap card uses the longest run by record count.
+  Other records include tool results. The gaps cannot establish how long
+  the assistant was working. For records tied to the second, human prompts
+  come first. Both timestamp arrays require a raw Clockwork 0.4+ export.
+- **Switches** follows consecutive prompts within the idle threshold on
+  the same local day. **Tool network** connects projects to tools by calls.
+  Pick either end of a ribbon to filter. Both diagrams show the strongest
+  12 links and list every matching link below. Cross-assistant projects
+  match by path. Anonymized exports keep the tracks separate.
+- **Fingerprint** compares assistants or date ranges and saves a radar
+  chart as PNG. **Then vs. now** compares the first and last 30 active
+  days, shortening both groups equally for smaller histories. Custom dates
+  use UTC. Night prompts use local time from 23:00 to 05:00.
+- **Token anatomy** shows token mix, model share, cache reuse, tokens per
+  prompt and Codex reasoning share. Uncheck cache reads to inspect smaller
+  categories. Cache reuse and reasoning share open with a close-up scale.
+  Choose **0–100%** for the full range. Gaps indicate missing measurements.
+  **Project lifecycles** and **Skill evolution** expand to show
+  leading tools, model changes, skill initiators and co-use by project-day.
+  Daily usage cannot be attributed to individual sessions. Select All under
+  Sessions for these details.
+- **Prompt clock** plots prompts in local time as a vinyl record, daily
+  spiral, assistant rings, constellation or weekday rings. Save PNG exports
+  the chosen artwork without project names.
+- **File edits**, **Context**, **Latency** and **Subagents** appear when the
+  corresponding report is included. They open on **All projects** with a
+  ranked comparison. Choose a project from the list or search the menu to
+  narrow the report to a project or assistant. Inspect recorded UTC days
+  with the pointer, touch or arrow keys. A single day gets a summary.
+  File edits group changes by extension, including on anonymized exports.
+  File lists require All time. Shell edits may be missing. Window utilization is
+  available for Codex and subagent counts by type for Claude. These reports
+  describe aggregate activity and do not contain individual turns or parent
+  links between agents.
+- **Tool retries** shows when Claude immediately called the same tool
+  after a flagged error, including declined calls. Select a track or tool
+  to see daily counts and the share of reported calls that were retries.
+  A retry can follow an error from a previous day. Codex reports neither
+  errors nor retries and is excluded from the share.
+- Expand a project to sort days by edits, lines added or deleted, retries,
+  context, compactions, response times or Claude subagent activity. A dash
+  means the source did not report that measurement for the day.
+- **Play recap** turns the filtered export into up to 35 illustrated cards.
+  Clockwork 0.6 adds cards for recorded edits, context, response times,
+  subagents and retries. They omit file paths and custom agent names.
   With Clockwork 0.5.0, **Behind the mixing desk** shows the four leading tools
   and peak call day. **Your signature skill** stamps the most-used skill’s first
   and last dates on a ticket. **Who hit play?** splits skill uses by initiator.
@@ -75,8 +132,10 @@ and never uploads it. The deployed site has no way to publish personal data.
   first and last use in UTC. Both views follow date and assistant filters and
   appear inside project rows. Set Sessions to All to see them, since Clockwork
   reports this data by day and omits it from individual sessions.
-- **Token usage** plots a line per model or provider. Select a name to highlight
-  its line. Use **Linear** to compare token counts or **Log** to compare ratios.
+- **Token usage** shows a **Trend** line for each model or provider. Switch
+  to **Share** for a donut chart of the same range or pinned period. The list
+  ranks models or providers by the displayed token count. Select a name to
+  highlight it. Use **Linear** to compare token counts or **Log** to compare ratios.
   Zero counts appear as gaps on the log scale.
 - Drag across the chart to zoom, or pin a point and choose **Zoom to week**.
   Move or resize the window below the chart to explore other dates. **All**
@@ -109,11 +168,16 @@ or GitHub. It replaces the current data for that tab. Select **Sample data** to
 return to the built-in sample. If the file does not use a supported clockwork
 schema, meter explains the problem instead of trying to render it.
 
-Generate a full export with Clockwork 0.5.0 or later.
+Generate a full export with [Clockwork 0.6.0](https://github.com/danielsich/clockwork/releases/tag/v0.6.0) or later.
 
 ```bash
-clockwork both export --tokens --tools --skills > clockwork-data.json
+clockwork both export --all > clockwork-data.json
 ```
+
+For Clockwork 0.5, replace `--all` with `--tokens --tools --skills`.
+Version 0.6 also supports `--files`, `--context`, `--latency` and `--agents`.
+Use `--anonymize` to replace file paths with hashes that retain extensions.
+Review tool names, skill names and agent types before sharing an export.
 
 Replace `both` with `claude` or `codex` to export one provider. Check the
 current card before sharing a PNG. Tool and skill names can identify private
@@ -163,6 +227,10 @@ schema produces a clear error instead of a crash.
   "tokens": true,                      // whether --tokens was used
   "tools": false,                      // optional since 0.5.0
   "skills": false,                     // optional since 0.5.0
+  "files": false,                      // optional since 0.6.0
+  "context": false,
+  "latency": false,
+  "agents": false,
   "projects": [
     {
       "id": "0ac6be84",
@@ -195,11 +263,21 @@ clockwork 0.4 (still `clockwork/v3`) adds `human_prompts` beside every
 `prompts` field, plus a raw `human_prompts[]` timestamp array, and redefines
 `prompts` as every user-side record, tool results included. Every prompt count
 and the hour-of-day heatmap use `human_prompts` when it's present and fall
-back to `prompts` for older exports (`src/normalize.ts`).
+back to `prompts` for older exports (`src/normalize.ts`). Normalization
+retains the original raw activity timestamps separately for replay and
+intervention counts. Both streams are filtered together.
 
 Clockwork 0.5.0 adds optional `tools` and `skills` blocks to projects, days,
 provider totals and grand totals. Tool errors can be null. Skill rows use
 epoch seconds for `first` and `last`. Each flag works independently.
+
+Clockwork 0.6.0 keeps `clockwork/v3`. Tool summaries and individual tool rows
+add nullable `retries`. Context distinguishes automatic, manual and unknown
+compactions. Meter uses the exported grand and assistant summaries when the
+selection matches them. For custom date ranges it weights reported means
+by their own observation counts. These means can be affected by rounding.
+It leaves pooled percentiles and distinct file counts unavailable when
+they cannot be reconstructed. Latency uses the turn's UTC start date.
 
 ## Project structure
 
@@ -217,6 +295,14 @@ meter/
 │  └─ clockwork-data.json    # generated sample, written by prepare-data at build (git-ignored)
 ├─ src/
 │  ├─ main.ts                # data loading, filters, and UI coordination
+│  ├─ explore.ts             # workflow view selection and availability
+│  ├─ explore-data.ts        # track intervals, transitions and metrics
+│  ├─ explore-events.ts      # day replay, prompt gaps and ribbon diagrams
+│  ├─ explore-history.ts     # token, project and skill timelines
+│  ├─ explore-reports.ts     # file, context, latency and agent reports
+│  ├─ explore-controls.ts    # searchable menus and local replay calendar
+│  ├─ explore-trend.ts       # interactive UTC charts and scale calculations
+│  ├─ explore-art.ts         # prompt posters and period comparisons
 │  ├─ charts.ts              # activity and per-day chart rendering
 │  ├─ projects.ts            # project rows, drill-downs, and deep-links
 │  ├─ display.ts             # number, date, duration, and scale helpers

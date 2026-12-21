@@ -13,6 +13,7 @@ import {
   formatTokens,
 } from './display';
 import { usageHTML } from './usage-view';
+import { reportMetrics } from './report-data';
 import { projectRange } from './stats';
 import { escapeHtml } from './validate';
 
@@ -37,6 +38,7 @@ const LINK_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 function drillContent(
   project: ClockworkProject,
   showTokens: boolean,
+  tracks: ClockworkProject[],
 ): string {
   const range = projectRange(project);
   const stat = (label: string, value: string) =>
@@ -60,6 +62,7 @@ function drillContent(
     .filter((date): date is number => date !== undefined)
     .map(date => formatDate(date)))].join(' – ');
 
+  const { files, context, latency, agents } = reportMetrics(tracks);
   const stats = `
     <div class="drill-stats">
       ${stat('Active days', formatNumber(project.totals.active_days))}
@@ -69,6 +72,13 @@ function drillContent(
         : '—')}
       ${stat('Prompts per hour', promptsPerHour)}
       ${tokenStats}
+      ${files ? stat('Edits', formatNumber(files.edits)) +
+        stat('Lines changed', '+'+formatNumber(files.added)+' / −'+formatNumber(files.deleted)) : ''}
+      ${context?.peak != null ? stat('Peak context', formatTokens(context.peak)) : ''}
+      ${context ? stat('Compactions', formatNumber(context.compactions)) : ''}
+      ${latency?.turn.mean != null ? stat('Mean turn', latency.turn.mean.toFixed(1)+'s') : ''}
+      ${latency?.first.mean != null ? stat('Mean first response', latency.first.mean.toFixed(1)+'s') : ''}
+      ${agents ? stat('Claude subagents spawned', formatNumber(agents.spawns)) : ''}
     </div>`;
 
   const copyButton = `<button class="copy-link" data-copy-link="${escapeHtml(project.id)}" type="button" title="Copy link to this project">${LINK_ICON}<span class="copy-label">Copy link</span></button>`;
@@ -138,7 +148,7 @@ export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): 
           </span>`
         : `<span class="pname" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</span>`;
 
-      const drillHTML = drillContent(row.project, showTokens);
+      const drillHTML = drillContent(row.project, showTokens, row.tracks);
 
       return `
       <li class="row-item" data-project-id="${escapeHtml(row.id)}" style="--w:${totalPct}%;--i:${index}">
@@ -168,7 +178,7 @@ export function renderProjects(meter: HTMLElement | null, chart: ProjectChart): 
     const daily = rows[index].project.daily;
     const chart = item.querySelector<HTMLElement>('.drill-days');
     if (chart && daily?.length) {
-      item.querySelector('.row')?.addEventListener('click', () => mountDailyChart(chart, daily), { once: true });
+      item.querySelector('.row')?.addEventListener('click', () => mountDailyChart(chart, daily, rows[index].tracks), { once: true });
     }
   });
   wireDrilldowns(meter);

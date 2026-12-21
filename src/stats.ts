@@ -3,6 +3,8 @@
  * hour-of-day histograms. No DOM here — everything is testable in isolation.
  */
 import { sumUsage } from './usage.ts';
+import { activityTimes } from './clockwork.ts';
+import { reportKeys } from './report-data.ts';
 import type {
   ClockworkExport,
   ClockworkGrandTotals,
@@ -349,12 +351,22 @@ export function providersOf(data: ClockworkExport): string[] {
  */
 export function filterByProvider(data: ClockworkExport, provider: string): ClockworkExport {
   const projects = data.projects.filter((p) => p.provider === provider);
+  const totals = grandTotals(projects);
+  // Exact provider quantiles and distinct file counts are exported separately.
+  const reported = data.totals.by_provider?.[provider];
+  if (reported) for (const key of reportKeys) {
+    if (reported[key]) {
+      const field = { [key]: reported[key] };
+      Object.assign(totals, field);
+      if (totals.by_provider?.[provider]) Object.assign(totals.by_provider[provider], field);
+    }
+  }
   return {
     ...data,
     provider,
     providers: [provider],
     projects,
-    totals: grandTotals(projects),
+    totals,
   };
 }
 
@@ -416,10 +428,17 @@ export function hasTokenData(data: ClockworkExport): boolean {
   return data.tokens === true && data.totals.tokens !== undefined;
 }
 
+// A filtered period cannot reproduce distinct paths or combined quantiles
+// from day summaries. Only keep the day blocks that actually matched.
+function withoutReports<T extends DailyEntry | ClockworkProject>(item:T) {
+  const { files, context, latency, agents, ...rest } = item;
+  return rest;
+}
+
 function withoutSessionlessUsage(project: ClockworkProject): ClockworkProject {
   const { tokens: _tokens, tools: _tools, skills: _skills, ...rest } = project;
   const daily = project.daily?.map(({ tokens: _dayTokens, tools: _tools, skills: _skills, ...day }) => day);
-  return { ...rest, ...(daily ? { daily } : {}) };
+  return { ...withoutReports(rest), ...(daily ? { daily: daily.map(d => withoutReports(d)) } : {}) };
 }
 
 /**
@@ -441,11 +460,14 @@ export function filterByMinSession(
     if (!sessions.length) return [];
 
     // Keep the hourly chart and recap on the same sessions as the readout.
-    let index = 0;
-    const prompts = p.prompts?.slice().sort((a, b) => a - b).filter(ts => {
-      while (index < sessions.length && ts > sessions[index].end) index++;
-      return index < sessions.length && ts >= sessions[index].start;
-    });
+    function withinSession(times?: number[]) {
+      let index = 0;
+      return times?.slice().sort((a, b) => a - b).filter(ts => {
+        while (index < sessions.length && ts > sessions[index].end) index++;
+        return index < sessions.length && ts >= sessions[index].start;
+      });
+    }
+    const prompts = withinSession(p.prompts);
 
     // Rebuild daily from surviving sessions
     const dailyMap = new Map<string, { minutes: number; prompts: number }>();
@@ -468,6 +490,7 @@ export function filterByMinSession(
         ...p,
         sessions,
         prompts,
+        ...(p[activityTimes] && { [activityTimes]: withinSession(p[activityTimes]) }),
         daily: p.daily ? daily : p.daily,
         totals: {
           ...p.totals,
@@ -510,7 +533,9 @@ export function filterExport(
     const filteredMinutes = daily.reduce((s, d) => s + d.minutes, 0);
     // A call or skill can land after midnight, beyond the last prompt.
     const { tools, skills } = sumUsage(daily);
-    if (!filteredMinutes && !tools?.calls && !skills?.uses) return [];
+    if (!filteredMinutes && !tools?.calls && !skills?.uses && !daily.some(d =>
+      d.tokens?.total || d.prompts || d.files?.edits || d.context?.responses || d.context?.compactions ||
+      d.latency?.turns || d.latency?.responses || d.agents?.spawns || d.agents?.runs)) return [];
 
     const sessions = p.sessions?.filter((s) =>
       inRange(Math.floor(s.start / 86400)),
@@ -522,10 +547,11 @@ export function filterExport(
 
     return [
       {
-        ...p,
+        ...withoutReports(p),
         daily,
         sessions,
         prompts,
+        ...(p[activityTimes] && { [activityTimes]: p[activityTimes]?.filter(t => inRange(Math.floor(t / 86400))) }),
         tokens,
         tools,
         skills,

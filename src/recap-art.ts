@@ -31,6 +31,12 @@ const themes = {
   medley: [ink, paper, lime],
   stage: ['#102e38', paper, blue],
   response: [violet, paper, lime],
+  hands: ['#142c36', paper, lime],
+  edits: [ink, paper, lime],
+  context: ['#122d36', paper, blue],
+  latency: [blue, ink, violet],
+  agents: [violet, paper, lime],
+  retries: ['#481e42', paper, orange],
   overdub: ['#241661', paper, pink],
   lineup: [ink, paper, lime],
   debut: ['#113d40', paper, lime],
@@ -520,6 +526,71 @@ function illustration(c: Pen, card: RecapCard, phase: number, accent: string) {
         }
       });
       break;
+    case 'edits': {
+      c.rotate(-.16);
+      for (let i=0;i<13;i++) {
+        const up=i<Math.round(bars[0]*13), y=(i-6)*22;
+        c.fillStyle=up?lime:pink;
+        c.fillRect(-182,y-3,16,6);
+        if(up)c.fillRect(-177,y-8,6,16);
+        c.fillRect(-145,y-5,174+130*Math.sin(i*2.7+phase*.6),10);
+      }
+      break;
+    }
+    case 'context': {
+      for(let i=12;i>0;i--){
+        const r=i*12;
+        c.strokeStyle=i<=bars[0]*12?lime:blue;
+        c.lineWidth=7;
+        c.beginPath();c.arc(0,0,r,phase*.4+i*.3,phase*.4+i*.3+tau*.87);c.stroke();
+      }
+      break;
+    }
+    case 'latency': {
+      const ratio=bars[0]/Math.max(...bars,.01);
+      for(let i=0;i<57;i++){
+        const h=12+108*Math.abs(Math.sin(.3*i+phase))*Math.sin(i*Math.PI/56);
+        c.fillStyle=i/56<ratio?violet:ink;
+        c.fillRect(i*8-224,-h,5,h*2);
+      }
+      c.fillStyle=orange;c.fillRect(ratio*448-224,-146,4,292);
+      break;
+    }
+    case 'agents': {
+      const n=Math.max(1,bars.length);
+      for(let i=0;i<n;i++){
+        const a=tau*i/n+phase*.35;
+        const x=172*Math.cos(a),y=108*Math.sin(a);
+        c.strokeStyle=paper;c.lineWidth=3;
+        c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.stroke();
+        disc(c,x,y,15+35*Math.sqrt(bars[i]??0),i%2?pink:blue);
+        disc(c,x,y,8,ink);
+      }
+      disc(c,0,0,45,lime);disc(c,0,0,18,ink);
+      break;
+    }
+    case 'retries': {
+      c.rotate(phase*.4);
+      for (let i=0;i<3;i++){
+        c.rotate(tau/3);
+        c.strokeStyle=[lime,pink,blue][i];c.lineWidth=27;
+        c.beginPath();c.arc(0,0,109,-1.62,0);c.stroke();
+        c.fillStyle=c.strokeStyle;c.beginPath();c.moveTo(74,-3);c.lineTo(144,-3);c.lineTo(109,42);c.fill();
+      }
+      disc(c,0,0,21+3*pulse,paper);
+      break;
+    }
+    case 'hands': {
+      disc(c, -271, 0, 29, lime);
+      const n = Math.min(42, bars[0]);
+      for (let i=0; i<n; i++) {
+        const x = -210 + 490*i/n;
+        const h = 18 + 114 * Math.abs(Math.sin(i*.72 + phase)) * Math.sin(Math.PI * (i+1)/(n+1));
+        c.fillStyle = i%3 ? blue : pink;
+        c.fillRect(x,-h,Math.min(15,328/n),2*h);
+      }
+      break;
+    }
     case 'response': {
       c.rotate(-.18);
       const count = Math.min(20, Math.max(1, Math.round(bars[0])));

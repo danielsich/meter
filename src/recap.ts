@@ -1,4 +1,6 @@
 import type { ClockworkExport, SessionEntry } from './clockwork';
+import { autonomy } from './explore-data.ts';
+import { reportMetrics, retryMetrics } from './report-data.ts';
 import { lineup, newSkills, overdub, promptEvents, promptHighlights, remastered, response,
   stage, type RecapHistory } from './recap-insights.ts';
 import { duration, formatDayLabel, formatModel, formatNumber, formatTokens, shortDate } from './display.ts';
@@ -8,7 +10,8 @@ export interface RecapCard {
   kind: 'time' | 'record' | 'peak' | 'streak' | 'hour' | 'tokens' | 'tempo' | 'duet'
     | 'take' | 'breakout' | 'finale' | 'tracklist' | 'weekday' | 'comeback'
     | 'night' | 'single' | 'length' | 'models' | 'rush' | 'tools' | 'signature' | 'credits'
-    | 'overdub' | 'response' | 'medley' | 'gold' | 'lineup' | 'stage' | 'debut' | 'remastered';
+    | 'overdub' | 'response' | 'medley' | 'gold' | 'lineup' | 'stage' | 'debut' | 'remastered' | 'hands'
+    | 'edits' | 'context' | 'latency' | 'agents' | 'retries';
   title: string;
   bars?: number[];
   stats?: [string, string][];
@@ -295,11 +298,84 @@ function skillTracks(data: ClockworkExport): RecapCard[] {
   return cards;
 }
 
+// The shareable report artwork deliberately omits paths and custom agent names.
+export function reportCards(data: ClockworkExport): RecapCard[] {
+  const { files, context, latency, agents } = reportMetrics(data.projects, data.totals);
+  const retry = retryMetrics(data.projects);
+  const cards: RecapCard[] = [];
+  if (files?.edits)
+    cards.push({
+      kind: 'edits',
+      title: 'In the edit suite',
+      value: count(files.edits, 'edit'),
+      lines: [
+        '+' + formatNumber(files.added) + ' lines · −' + formatNumber(files.deleted) + ' lines',
+        files.distinct != null ? count(files.distinct, 'file') + ' touched' : 'Recorded file changes',
+      ],
+      bars: [files.added / Math.max(1, files.added + files.deleted)],
+    });
+  if (context?.peak || context?.compactions)
+    cards.push({
+      kind: 'context',
+      title: 'How much fit in the mix?',
+      value: context.peak
+        ? formatTokens(context.peak) + ' tokens'
+        : count(context!.compactions, 'compaction'),
+      lines: [
+        context.peak ? 'Peak main-thread context' : 'Main-thread context',
+        context.peakUse != null
+          ? Math.round(context.peakUse * 100) + '% peak window use · Codex'
+          : count(context.compactions, 'compaction'),
+      ],
+      bars: [(context.mean ?? 0) / (context.peak || 1)],
+    });
+  if (latency && (latency.first.mean != null || latency.turn.mean != null)) {
+    const first = latency.first.mean,
+      turn = latency.turn.mean;
+    cards.push({
+      kind: 'latency',
+      title: 'The opening beat',
+      value: (first ?? turn)!.toFixed(1) + 's',
+      lines: [
+        first != null ? 'Mean time to first response' : 'Mean turn duration',
+        first != null && turn != null
+          ? 'Mean full turn · ' + turn.toFixed(1) + 's'
+          : count(first != null ? latency.first.count : latency.turn.count, 'observation'),
+      ],
+      bars: [first ?? 0, turn ?? 0],
+    });
+  }
+  if (agents && (agents.spawns || agents.runs))
+    cards.push({
+      kind: 'agents',
+      title: 'The backing band',
+      value: agents.spawns ? count(agents.spawns, 'spawn') : count(agents.runs, 'run'),
+      lines: [
+        'Claude · ' + count(agents.runs, 'run') + ' · ' + formatTokens(agents.tokens) + ' tokens',
+        formatNumber(agents.nested) + ' nested · depth ' + formatNumber(agents.depth ?? 0),
+      ],
+      bars: agents.types.slice(0, 8).map((t) => t.tokens / Math.max(1, agents.tokens)),
+    });
+  if (retry?.retries)
+    cards.push({
+      kind: 'retries',
+      title: 'Another take',
+      value: formatNumber(retry.retries) + (retry.retries === 1 ? ' retry' : ' retries'),
+      lines: [
+        'Claude repeated the same tool',
+        'after a flagged error · ' + (100 * retry.rate!).toFixed(1) + '% of calls',
+      ],
+      bars: [retry.rate!],
+    });
+  return cards;
+}
+
 export function recapCards(data: ClockworkExport, dateFiltered = false, history?: RecapHistory): RecapCard[] {
   const { minutes, prompts, sessions, tokens } = data.totals;
   const mix = toolMix(data);
   const skills = skillTracks(data);
-  if (!minutes && !sessions && !prompts && !tokens?.total && !mix && !skills.length) return [];
+  const reports=reportCards(data);
+  if (!minutes && !sessions && !prompts && !tokens?.total && !mix && !skills.length) return reports;
 
   // A date filter can narrow daily minutes without narrowing summary session counts.
   const knowSessions = !dateFiltered || data.projects.every(p => p.sessions !== undefined);
@@ -356,6 +432,15 @@ export function recapCards(data: ClockworkExport, dateFiltered = false, history?
   add(stage(data));
   add(mix);
   add(response(data));
+  cards.push(...reports);
+  const {runs} = autonomy(data.projects, data.idle_threshold_min ?? 30);
+  const best = runs.length && runs.reduce((a,b) => a.count >= b.count ? a : b);
+  if (best && best.count > 0) add({
+    kind: 'hands', title: 'Look, no hands.', value: count(best.count, 'record'), bars: [best.count],
+    lines: ['after one prompt on this track', best.next === undefined
+      ? 'Last activity after ' + duration((best.last-best.time)/60)
+      : 'Next prompt after ' + duration((best.next-best.time)/60)],
+  });
   const daily = minutesByDate(data);
   const dates = [...daily.keys()].sort();
   const rising = breakout(data, dates);

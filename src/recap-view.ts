@@ -3,7 +3,7 @@ import { activityFilter, filterByMinSession, type RangePreset } from './stats';
 import { isSample } from './upload';
 import { paint } from './recap-art';
 import type { ClockworkExport } from './clockwork';
-import { recapCards, recapTracklist, type RecapCard } from './recap';
+import { recapCards, recapTracklist, reportCards, type RecapCard } from './recap';
 
 const dialog = document.querySelector<HTMLDialogElement>('#recap')!;
 const canvas = dialog.querySelector('canvas')!;
@@ -170,7 +170,7 @@ export function renderRecapActions(files: { view: ClockworkExport; source: Clock
   for (const { view: file, source } of files) {
     if (isSample(source)) continue;
     const t = file.totals;
-    if (!t.minutes && !t.sessions && !t.prompts && !t.tokens?.total && !t.tools?.calls && !t.skills?.uses) continue;
+    if (!t.minutes && !t.sessions && !t.prompts && !t.tokens?.total && !t.tools?.calls && !t.skills?.uses && !reportCards(file).length) continue;
     const button = document.createElement('button');
     button.className = 'btn';
     button.type = 'button';

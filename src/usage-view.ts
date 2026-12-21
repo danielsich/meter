@@ -23,29 +23,40 @@ export function usageHTML({ tools, skills }: AssistantUsage) {
   let html = '';
   if (tools) {
     const peak = tools.by_tool[0]?.calls ?? 0;
-    const rows = tools.by_tool.map(({ tool, calls, errors }) => `
-      <div class="usage-line">
+    const showRetries = tools.retries !== undefined;
+    const extra = showRetries ? ' with-retries' : '';
+    const rows = tools.by_tool.map(
+      ({ tool, calls, errors, retries }) => `
+      <div class="usage-line${extra}">
         <b>${escapeHtml(tool)}</b>
-        <span>${formatNumber(calls)} <small>· ${(100 * calls / Math.max(1, tools.calls)).toFixed(1)}%</small></span>
+        <span>${formatNumber(calls)} <small>· ${((100 * calls) / Math.max(1, tools.calls)).toFixed(1)}%</small></span>
         <span>${errors === null ? '—' : formatNumber(errors)}</span>
+        ${showRetries ? '<span>' + (retries == null ? '—' : formatNumber(retries)) + '</span>' : ''}
         <div class="mix-bar">${segment(calls, peak, 'calls')}</div>
-      </div>`);
+      </div>`,
+    );
     html += `<section>
       <h3>Tool calls <span>${formatNumber(tools.calls)}</span></h3>
-      <p>${tools.errors === null ? 'No error counts reported' : formatNumber(tools.errors) + (tools.errors === 1 ? ' flagged error' : ' flagged errors')} · Codex errors are unknown.</p>
-      <div class="usage-line labels"><span>Tool</span><span>Calls · share</span><span>Errors</span></div>
+      <p>${tools.errors === null ? 'No error counts reported' : formatNumber(tools.errors) + (tools.errors === 1 ? ' flagged error' : ' flagged errors')}${tools.retries == null ? '' : ' · ' + formatNumber(tools.retries) + (tools.retries === 1 ? ' retry' : ' retries')} · Codex errors${showRetries ? ' and retries' : ''} are unknown.</p>
+      <div class="usage-line labels${extra}"><span>Tool</span><span>Calls · share</span><span>Errors</span>${showRetries ? '<span>Retries</span>' : ''}</div>
       ${ranking(rows)}
     </section>`;
   }
   if (skills) {
     const peak = skills.by_skill[0]?.uses ?? 0;
     const actors = [
-      ['by_user', 'You'], ['by_claude', 'Claude'], ['by_codex', 'Codex (est.)'],
+      ['by_user', 'You'],
+      ['by_claude', 'Claude'],
+      ['by_codex', 'Codex (est.)'],
     ] as const;
-    const present = actors.filter(([key]) => skills.by_skill.some(row => row[key] !== undefined));
-    const legend = present.map(([key, name]) =>
-      `<span class="${key}">${name} ${formatNumber(skills.by_skill.reduce((sum, row) => sum + (row[key] ?? 0), 0))}</span>`).join('');
-    const rows = skills.by_skill.map(row => {
+    const present = actors.filter(([key]) => skills.by_skill.some((row) => row[key] !== undefined));
+    const legend = present
+      .map(
+        ([key, name]) =>
+          `<span class="${key}">${name} ${formatNumber(skills.by_skill.reduce((sum, row) => sum + (row[key] ?? 0), 0))}</span>`,
+      )
+      .join('');
+    const rows = skills.by_skill.map((row) => {
       const counts = present.map(([key, name]) => `${name} ${formatNumber(row[key] ?? 0)}`).join(' · ');
       const bars = present.map(([key]) => segment(row[key] ?? 0, peak, key)).join('');
       return `<details class="skill-detail">

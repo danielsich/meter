@@ -1,7 +1,14 @@
 import type { AssistantUsage, SkillCount, ToolCount } from './clockwork';
 
-function addErrors(a: number | null, b: number | null) {
+function addKnown(a: number | null, b: number | null) {
   return a === null ? b : a + (b ?? 0);
+}
+
+// Keep older exports without retries distinct from an explicit null or zero.
+function mergeCounts(target: Omit<ToolCount, 'tool'>, row: Omit<ToolCount, 'tool'>) {
+  target.calls += row.calls;
+  target.errors = addKnown(target.errors, row.errors);
+  if (row.retries !== undefined) target.retries = addKnown(target.retries ?? null, row.retries);
 }
 
 /** Clockwork 0.5 reports errors only where observable. A missing block
@@ -13,15 +20,11 @@ export function sumUsage(entries: AssistantUsage[]): AssistantUsage {
   for (const entry of entries) {
     if (entry.tools) {
       const total = result.tools ??= { calls: 0, errors: null, by_tool: [] };
-      total.calls += entry.tools.calls;
-      total.errors = addErrors(total.errors, entry.tools.errors);
+      mergeCounts(total, entry.tools);
       for (const row of entry.tools.by_tool) {
         const previous = tools.get(row.tool);
         if (!previous) tools.set(row.tool, { ...row });
-        else {
-          previous.calls += row.calls;
-          previous.errors = addErrors(previous.errors, row.errors);
-        }
+        else mergeCounts(previous, row);
       }
     }
     if (entry.skills) {

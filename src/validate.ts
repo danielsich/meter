@@ -47,25 +47,89 @@ function count(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 }
 
-function usageError({ tools, skills }: Record<string, unknown>, path: string): string | null {
+function reportError(entry: Record<string, unknown>, path: string): string | null {
+  const { files, context, latency, agents } = entry;
+  const numbers = (item: unknown, keys: string, nullable = false) =>
+    isObject(item) &&
+    keys
+      .split(' ')
+      .every(
+        (k) =>
+          (nullable && item[k] === null) ||
+          (typeof item[k] === 'number' && Number.isFinite(item[k]) && item[k] >= 0),
+      );
+  const edits = 'edits lines_added lines_deleted';
+  if (
+    files !== undefined &&
+    (!isObject(files) ||
+      !numbers(files, 'files ' + edits) ||
+      (files.by_file !== undefined &&
+        (!Array.isArray(files.by_file) ||
+          !files.by_file.every((r) => isObject(r) && typeof r.path === 'string' && numbers(r, edits)))))
+  )
+    return 'Invalid ' + path + '.files report.';
+  if (
+    context !== undefined &&
+    (!isObject(context) ||
+      !numbers(context, 'responses compactions auto manual') ||
+      (context.unknown !== undefined && !count(context.unknown)) ||
+      !numbers(context, 'window mean_tokens peak_tokens mean_utilization peak_utilization', true))
+  )
+    return 'Invalid ' + path + '.context report.';
+  if (
+    latency !== undefined &&
+    (!isObject(latency) ||
+      !numbers(latency, 'turns responses') ||
+      ![latency.turn_seconds, latency.first_response_seconds].every(
+        (s) => s === null || numbers(s, 'mean p50 p90 max'),
+      ))
+  )
+    return 'Invalid ' + path + '.latency report.';
+  if (
+    agents !== undefined &&
+    (!isObject(agents) ||
+      !numbers(agents, 'spawns runs errors nested tokens max_depth', true) ||
+      !Array.isArray(agents.by_type) ||
+      !agents.by_type.every(
+        (r) => isObject(r) && typeof r.type === 'string' && numbers(r, 'spawns runs errors tokens'),
+      ))
+  )
+    return 'Invalid ' + path + '.agents report.';
+  return null;
+}
+
+function usageError(entry: Record<string, unknown>, path: string): string | null {
+  const { tools, skills } = entry;
+  const issue = reportError(entry, path);
+  if (issue) return issue;
   if (tools !== undefined) {
-    const valid = (row: unknown) => isObject(row) && count(row.calls) &&
-      (row.errors === null || (count(row.errors) && row.errors <= row.calls));
+    const valid = (row: unknown) =>
+      isObject(row) &&
+      count(row.calls) &&
+      (row.errors === null || (count(row.errors) && row.errors <= row.calls)) &&
+      (row.retries == null || (count(row.retries) && row.retries <= row.calls));
     if (!isObject(tools) || !valid(tools) || !Array.isArray(tools.by_tool))
       return `Invalid "${path}.tools" counts or breakdown.`;
     for (const row of tools.by_tool) {
-      if (!valid(row) || typeof row.tool !== 'string')
-        return `Invalid "${path}.tools.by_tool" entry.`;
+      if (!valid(row) || typeof row.tool !== 'string') return `Invalid "${path}.tools.by_tool" entry.`;
     }
   }
   if (skills !== undefined) {
     if (!isObject(skills) || !count(skills.uses) || !Array.isArray(skills.by_skill))
       return `Invalid "${path}.skills" count or breakdown.`;
     for (const row of skills.by_skill) {
-      if (!isObject(row) || typeof row.skill !== 'string' || !count(row.uses) ||
-          !count(row.by_user) || (row.by_claude !== undefined && !count(row.by_claude)) ||
-          (row.by_codex !== undefined && !count(row.by_codex)) ||
-          !count(row.first) || !count(row.last) || row.last < row.first || row.last > 8640000000000)
+      if (
+        !isObject(row) ||
+        typeof row.skill !== 'string' ||
+        !count(row.uses) ||
+        !count(row.by_user) ||
+        (row.by_claude !== undefined && !count(row.by_claude)) ||
+        (row.by_codex !== undefined && !count(row.by_codex)) ||
+        !count(row.first) ||
+        !count(row.last) ||
+        row.last < row.first ||
+        row.last > 8640000000000
+      )
         return `Invalid "${path}.skills.by_skill" entry.`;
     }
   }
@@ -122,7 +186,7 @@ export function structuralError(data: unknown): string | null {
 
   if (data.provider !== undefined && typeof data.provider !== 'string')
     return 'Field "provider" must be a string.';
-  for (const flag of ['tokens', 'tools', 'skills']) {
+  for (const flag of ['tokens', 'tools', 'skills', 'files', 'context', 'latency', 'agents']) {
     if (data[flag] !== undefined && typeof data[flag] !== 'boolean')
       return `Field "${flag}" must be a boolean.`;
   }
@@ -197,12 +261,15 @@ export function structuralError(data: unknown): string | null {
     }
     if (p.prompts !== undefined && !Array.isArray(p.prompts))
       return 'A project\'s "prompts" is not an array.';
+    if (Array.isArray(p.prompts) && p.prompts.some(t => !Number.isFinite(t) || Math.abs(t) > 8640000000000))
+      return 'A project has an invalid activity timestamp.';
     if (!optionalCount(p.totals.human_prompts))
       return 'A project\'s "totals.human_prompts" is not a number.';
     if (p.human_prompts !== undefined) {
       if (!Array.isArray(p.human_prompts)) return 'A project\'s "human_prompts" is not an array.';
       for (const ts of p.human_prompts as unknown[])
-        if (typeof ts !== 'number') return 'A project\'s "human_prompts" has a non-number entry.';
+        if (typeof ts !== 'number' || !Number.isFinite(ts) || Math.abs(ts) > 8640000000000)
+          return 'A project\'s "human_prompts" has a non-number entry.';
     }
   }
   return null;

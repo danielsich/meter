@@ -12,7 +12,7 @@
  * so. Runs after structuralError(), so field types are already checked.
  */
 
-import type { ClockworkExport } from './clockwork';
+import { activityTimes, type ClockworkExport } from './clockwork.ts';
 
 interface Counted {
   prompts: number;
@@ -42,6 +42,7 @@ export function normalizePrompts(data: ClockworkExport): ClockworkExport {
     totals: pickCount(p.totals),
     daily: p.daily?.map(pickCount),
     sessions: p.sessions?.map(pickCount),
+    ...(human_prompts && p.prompts && { [activityTimes]: p.prompts }),
     // At --detail raw, the hour heatmap should show when a person typed.
     prompts: human_prompts ?? p.prompts,
   }));

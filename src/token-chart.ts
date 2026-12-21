@@ -81,10 +81,15 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
   }
   let group: Group = hasModels && host.dataset.group !== 'providers' ? 'models' : 'providers';
   let log = host.dataset.scale === 'log';
+  let shareView = host.dataset.view === 'share';
   container.innerHTML = days.length ? `
     <div class="wk-head">
-      <h3><span></span> tokens <small>UTC</small></h3>
+      <h3><span></span> <small>UTC</small></h3>
       <div class="wk-controls">
+        <div class="wk-switch" role="group" aria-label="Token view">
+          <button type="button" data-view="trend">Trend</button>
+          <button type="button" data-view="share">Share</button>
+        </div>
         ${hasModels ? `<div class="wk-switch" role="group" aria-label="Group tokens by">
           <button type="button" data-group="models">Model</button>
           <button type="button" data-group="providers">Provider</button>
@@ -106,6 +111,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
           </div>
           <div class="wk-dates" aria-hidden="true"></div>
         </div>
+        <div class="wk-share" hidden></div>
         <div class="wk-zoom"></div>
       </div>
       <div class="wk-detail">
@@ -124,7 +130,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     ${!hasModels ? '<p class="model-note">This export has no daily model breakdown.</p>' : ''}` : '';
 
   if (summary?.length) {
-    container.insertAdjacentHTML('beforeend', `<h3>Model totals</h3>${summary.map(m =>
+    container.insertAdjacentHTML('beforeend', `<h3>Model totals</h3>${[...summary].sort((a, b) => b.total - a.total).map(m =>
       `<div class="wk-summary"><span title="${escapeHtml(m.model)}">${escapeHtml(formatModel(m.model))}</span><small>${formatNumber(m.responses)} responses</small><strong>${formatTokens(m.total)}</strong></div>`
     ).join('')}`);
   }
@@ -136,6 +142,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
   const cursor = find('.wk-cursor');
   const selection = find('.wk-selection');
   const list = find('.wk-list');
+  const ring = find('.wk-share');
   const more = find('.wk-more');
   const when = find('.wk-when');
   const total = find('.wk-total');
@@ -150,6 +157,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
   let selected = -1;
   let shown = -1;
   let series: ReturnType<typeof seriesFor>;
+  let ranked: typeof series;
   let axis: ReturnType<typeof tokenAxis>;
   const zoom = mountZoom(find('.wk-zoom'), days, (first, last) => {
     view = first === 0 && last === days.length - 1 ? full : tokenWindow(days.slice(first, last + 1));
@@ -170,6 +178,13 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     series.forEach((s, i) => {
       svg.children[i].classList.toggle('muted', key !== undefined && s.key !== key);
     });
+    if (!shareView) return;
+    const active = ranked.findIndex(s => s.key === key);
+    ring.querySelectorAll('circle').forEach(slice =>
+      slice.classList.toggle('muted', active >= 0 && Number(slice.dataset.index) !== active));
+    const row = list.children[active];
+    ring.querySelector('strong')!.textContent = row ? row.querySelector('em')!.textContent : total.textContent;
+    ring.querySelector('span')!.textContent = row ? row.querySelector('span')!.textContent : 'Total tokens';
   }
 
   function show(index: number) {
@@ -196,12 +211,9 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
         return y === null ? '' : `<i style="top:${y}%;background:${color}"></i>`;
       }).join('');
     }
-    const ranked = series.length <= 4 ? series : [...series].sort((a, b) =>
+    ranked = [...series].sort((a, b) =>
       (counts.get(b.key)?.total ?? 0) - (counts.get(a.key)?.total ?? 0));
-    const pinnedRow = ranked.findIndex(s => s.key === highlighted);
-    if (pinnedRow >= 4 && !list.classList.contains('expanded')) {
-      [ranked[3], ranked[pinnedRow]] = [ranked[pinnedRow], ranked[3]];
-    }
+    if (ranked.findIndex(s => s.key === highlighted) >= 4) expand(true);
     const values = ranked.map(({ key, name, color }, i) => {
       const { total, responses } = counts.get(key) ?? { total: 0, responses: 0 };
       const row = list.children[i] as HTMLElement;
@@ -215,13 +227,35 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
       row.setAttribute('aria-pressed', String(key === highlighted));
       row.onpointerenter = e => { if (e.pointerType === 'mouse') highlight(key); };
       row.onpointerleave = () => highlight(highlighted);
+      row.onfocus = () => highlight(key);
+      row.onblur = () => highlight(highlighted);
       row.onclick = () => {
         highlighted = highlighted === key ? undefined : key;
-        highlight(highlighted);
         show(shown);
       };
       return `${name} ${formatTokens(total)}`;
     });
+    if (shareView) {
+      let offset = 0;
+      const arcs = ranked.map(({ key, color }, i) => {
+        const size = period.total ? 100 * (counts.get(key)?.total ?? 0) / period.total : 0;
+        if (!size) return '';
+        const start = offset;
+        offset += size;
+        return `<circle data-index="${i}" cx="60" cy="60" r="49" pathLength="100" stroke="${color}"
+          stroke-dasharray="${size} 100" stroke-dashoffset="${-start}" />`;
+      });
+      ring.classList.toggle('empty', !period.total);
+      ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true">${arcs.join('')}</svg>
+        <div><strong></strong><span></span></div>`;
+      ring.querySelectorAll('circle').forEach(slice => {
+        const i = Number(slice.dataset.index);
+        slice.onpointerenter = () => highlight(ranked[i].key);
+        slice.onpointerleave = () => highlight(highlighted);
+        slice.onclick = () => (list.children[i] as HTMLButtonElement).click();
+      });
+    }
+    highlight(highlighted);
     plot.setAttribute('aria-valuenow', String(index + 1));
     plot.setAttribute('aria-valuetext', [caption, total.title, ...values].join(', '));
   }
@@ -235,9 +269,13 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
 
   function draw() {
     const { periods, weekly } = view;
-    find('h3 span').textContent = weekly ? 'Weekly' : 'Daily';
-    hint.textContent = log ? 'Zeros appear as gaps' : 'Drag to zoom';
+    find('h3 span').textContent = shareView ? 'Token share' : weekly ? 'Weekly tokens' : 'Daily tokens';
+    find('.wk-plot').hidden = shareView;
+    ring.hidden = !shareView;
+    find('[data-scale]').parentElement!.hidden = shareView;
+    hint.textContent = shareView ? 'Drag to adjust range' : log ? 'Zeros appear as gaps' : 'Drag to zoom';
     buttons.forEach(button => button.setAttribute('aria-pressed', String(
+      button.dataset.view ? button.dataset.view === (shareView ? 'share' : 'trend') :
       button.dataset.group ? button.dataset.group === group : button.dataset.scale === (log ? 'log' : 'linear')
     )));
     // Keep colors stable when a different model leads the selected window.
@@ -251,7 +289,6 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     svg.innerHTML = series.map(({ key, color }) =>
       trace(periods.map(p => axis.y(p[group].get(key)?.total ?? 0)), color)
     ).join('');
-    highlight(highlighted);
     list.innerHTML = series.length ? `<button type="button" class="wk-row">
       <span></span><strong></strong><small></small><em></em>
     </button>`.repeat(series.length) : '<p>No tokens in this range. Widen the selection to see more days.</p>';
@@ -265,7 +302,10 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     show(selected);
   }
   buttons.forEach(button => button.onclick = () => {
-    if (button.dataset.group) {
+    if (button.dataset.view) {
+      shareView = button.dataset.view === 'share';
+      host.dataset.view = button.dataset.view;
+    } else if (button.dataset.group) {
       highlighted = undefined;
       group = button.dataset.group as Group;
       host.dataset.group = group;
@@ -276,7 +316,7 @@ export function mountTokenChart(host: HTMLElement, files: ClockworkExport[], usa
     }
     draw();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      svg.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      (shareView ? ring : svg).animate([{ opacity: .35 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
   });
   reset.onclick = () => select(-1);

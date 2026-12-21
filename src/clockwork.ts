@@ -37,6 +37,8 @@ export interface ToolCount {
   tool: string;
   calls: number;
   errors: number | null;
+  /** 0.6+ immediate same-tool calls after a flagged error. Unknown on Codex. */
+  retries?: number | null;
 }
 
 export interface SkillCount {
@@ -50,8 +52,56 @@ export interface SkillCount {
 }
 
 export interface AssistantUsage {
-  tools?: { calls: number; errors: number | null; by_tool: ToolCount[] };
+  tools?: Omit<ToolCount, 'tool'> & { by_tool: ToolCount[] };
   skills?: { uses: number; by_skill: SkillCount[] };
+}
+export interface Edits {
+  edits: number;
+  lines_added: number;
+  lines_deleted: number;
+}
+export interface LatencyStats {
+  p50: number;
+  p90: number;
+  mean: number;
+  max: number;
+}
+export interface AgentType {
+  type: string;
+  spawns: number;
+  errors: number;
+  runs: number;
+  tokens: number;
+}
+export interface Reports {
+  files?: Edits & { files: number; by_file?: (Edits & { path: string })[] };
+  context?: {
+    responses: number;
+    mean_tokens: number | null;
+    peak_tokens: number | null;
+    window: number | null;
+    mean_utilization: number | null;
+    peak_utilization: number | null;
+    compactions: number;
+    auto: number;
+    manual: number;
+    unknown?: number;
+  };
+  latency?: {
+    turns: number;
+    turn_seconds: LatencyStats | null;
+    responses: number;
+    first_response_seconds: LatencyStats | null;
+  };
+  agents?: {
+    spawns: number | null;
+    errors: number | null;
+    nested: number | null;
+    runs: number | null;
+    tokens: number | null;
+    max_depth: number | null;
+    by_type: AgentType[];
+  };
 }
 
 export interface ModelUsage {
@@ -94,7 +144,7 @@ export interface ClockworkProjectTotals {
 }
 
 /** One calendar day of activity (date is YYYY-MM-DD in `daily_tz`, i.e. UTC). */
-export interface DailyEntry extends AssistantUsage {
+export interface DailyEntry extends AssistantUsage, Reports {
   date: string;
   minutes: number;
   prompts: number;
@@ -114,7 +164,11 @@ export interface SessionEntry {
   human_prompts?: number;
 }
 
-export interface ClockworkProject extends AssistantUsage {
+// Internal only. A JSON field cannot impersonate the preserved activity stream.
+export const activityTimes = Symbol('activity timestamps');
+
+export interface ClockworkProject extends AssistantUsage, Reports {
+  [activityTimes]?: number[];
   id: string;
   /**
    * The single tool this entry's activity belongs to (clockwork/v2). Absent on
@@ -141,7 +195,7 @@ export interface ClockworkProject extends AssistantUsage {
   human_prompts?: number[];
 }
 
-export interface ProviderTotals extends AssistantUsage {
+export interface ProviderTotals extends AssistantUsage, Reports {
   projects: number;
   minutes: number;
   prompts: number;
@@ -152,7 +206,7 @@ export interface ProviderTotals extends AssistantUsage {
   tokens?: TokenUsage;
 }
 
-export interface ClockworkGrandTotals extends AssistantUsage {
+export interface ClockworkGrandTotals extends AssistantUsage, Reports {
   projects: number;
   minutes: number;
   prompts: number;
@@ -176,6 +230,10 @@ export interface ClockworkExport {
   tokens?: boolean;
   tools?: boolean;
   skills?: boolean;
+  files?: boolean;
+  context?: boolean;
+  latency?: boolean;
+  agents?: boolean;
   /** Timezone the `daily[].date` strings are bucketed in; "UTC" in v1. */
   daily_tz?: string;
   /** Export detail level: "raw" | "sessions" | "daily". */

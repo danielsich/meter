@@ -1,5 +1,6 @@
 import { sumTokenUsage } from '../src/stats.ts';
 import { sumUsage } from '../src/usage.ts';
+import { sampleReports } from './sample-reports.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,14 +34,14 @@ const SAMPLE_MODELS = [
 ];
 
 /** Plausible daily model mix; cache dominates without flattening the UI. */
-function sampleTokens(promptCount, rng, provider) {
+function sampleTokens(promptCount, rng, provider, age) {
   const responses = Math.max(1, Math.round(promptCount * (1.15 + rng() * 0.75)));
   let remaining = responses;
   const models = SAMPLE_MODELS.filter(m => m.provider === provider);
   const by_model = models.flatMap((spec, index) => {
     const count = index === models.length - 1
       ? remaining
-      : Math.min(remaining, Math.max(index === 0 ? 1 : 0, Math.round(responses * spec.share)));
+      : Math.min(remaining, Math.max(1, Math.round(responses * (spec.share + (age - 40) / 160))));
     remaining -= count;
     if (count === 0) return [];
     const input = Math.round(count * (95 + rng() * 90));
@@ -73,7 +74,8 @@ function sampleUsage(rng, prompts, sessions, provider) {
   const by_tool = Object.entries(weights).map(([tool, weight]) => {
     const calls = Math.floor(prompts * weight * rng());
     const errors = provider === 'codex' ? null : Math.floor(rng() * (calls * .08 + 1));
-    return { tool, calls, errors };
+    const retries = errors === null ? null : Math.min(Math.max(0,calls-1), Math.round(errors*.62));
+    return { tool, calls, errors, retries };
   }).filter(row => row.calls).sort((a, b) => b.calls - a.calls);
   const by_skill = ['code-review', 'frontend-design', 'graphify', 'pdf', 'spreadsheets', 'humanizer']
     .map((skill, i) => {
@@ -86,6 +88,8 @@ function sampleUsage(rng, prompts, sessions, provider) {
   return {
     tools: {
       calls: by_tool.reduce((n, row) => n + row.calls, 0),
+      retries: by_tool.some(row => row.retries !== null)
+        ? by_tool.reduce((n, row) => n + (row.retries ?? 0), 0) : null,
       errors: by_tool.some(row => row.errors !== null)
         ? by_tool.reduce((n, row) => n + (row.errors ?? 0), 0) : null,
       by_tool,
@@ -96,7 +100,8 @@ function sampleUsage(rng, prompts, sessions, provider) {
 
 function sampleProject(name, provider, today, seed, frequency, tail) {
   const rng = makeRng(seed);
-  const daily = [], sessions = [], prompts = [];
+  const daily = [], sessions = [], prompts = [], human_prompts = [];
+  const activityRng = makeRng(seed + 500);
   for (let k = 79; k >= 0; k--) {
     const day = today - k;
     const weekday = new Date(day * DAY_MS).getUTCDay();
@@ -109,18 +114,22 @@ function sampleProject(name, provider, today, seed, frequency, tail) {
     const blocks = windows.map(hour => {
       const start = day * 86400 + hour * 3600 + Math.floor(rng() * 90) * 60;
       const minutes = 3 + Math.floor(85 * rng() ** 1.65);
-      const count = Math.max(2, Math.round(minutes / (3 + rng() * 6)));
+      const count = Math.max(1, Math.round(minutes / (3 + rng() * 6)));
       const end = start + minutes * 60;
-      prompts.push(start, end);
-      for (let i = 2; i < count; i++) prompts.push(start + Math.floor(rng() * minutes * 60));
-      return { start, end, minutes, prompts: count };
+      const people = [start];
+      for (let i = 1; i < count; i++) people.push(start + Math.floor(rng() * minutes * 60));
+      const records = [...people, end];
+      for (let t = start + 40; t < end; t += 20 + Math.floor(activityRng() * 105)) records.push(t);
+      human_prompts.push(...people);
+      prompts.push(...records);
+      return { start, end, minutes, prompts: records.length, human_prompts: count };
     });
     sessions.push(...blocks);
     const minutes = blocks.reduce((sum, s) => sum + s.minutes, 0);
-    const count = blocks.reduce((sum, s) => sum + s.prompts, 0);
+    const count = blocks.reduce((sum, s) => sum + s.human_prompts, 0);
     daily.push({
-      date: dateStrUTC(day), minutes, prompts: count,
-      tokens: sampleTokens(count, rng, provider),
+      date: dateStrUTC(day), minutes, prompts: blocks.reduce((n,s) => n + s.prompts, 0), human_prompts: count,
+      tokens: sampleTokens(count, rng, provider, k),
       ...sampleUsage(rng, count, blocks, provider),
     });
   }
@@ -129,12 +138,13 @@ function sampleProject(name, provider, today, seed, frequency, tail) {
     id: provider + '-' + name, name, provider, path: '/demo/' + name,
     totals: {
       minutes: daily.reduce((sum, d) => sum + d.minutes, 0),
-      prompts: prompts.length, sessions: sessions.length, active_days: daily.length,
+      prompts: prompts.length, human_prompts: human_prompts.length, sessions: sessions.length, active_days: daily.length,
       first: sessions[0].start, last: sessions.at(-1).end,
     },
     tokens: sumTokenUsage(daily.map(day => day.tokens)),
     ...sumUsage(daily),
     daily, sessions, prompts: prompts.sort((a, b) => a - b),
+    human_prompts: human_prompts.sort((a, b) => a - b),
   };
 }
 
@@ -143,6 +153,7 @@ function totals(projects) {
     projects: projects.length,
     minutes: projects.reduce((s, p) => s + p.totals.minutes, 0),
     prompts: projects.reduce((s, p) => s + p.totals.prompts, 0),
+    human_prompts: projects.reduce((s, p) => s + p.totals.human_prompts, 0),
     sessions: projects.reduce((s, p) => s + p.totals.sessions, 0),
     tokens: sumTokenUsage(projects.map(p => p.tokens)),
     ...sumUsage(projects),
@@ -181,6 +192,7 @@ function buildSample() {
     schema: 'clockwork/v3',
     generated_at: now.toISOString(),
     provider: 'sample',
+    detail: 'raw', idle_threshold_min: 30,
     providers,
     tokens: true,
     tools: true,
@@ -193,7 +205,7 @@ function buildSample() {
 
 async function main() {
   await mkdir(publicDir, { recursive: true });
-  await writeFile(target, `${JSON.stringify(buildSample(), null, 2)}\n`, 'utf8');
+  await writeFile(target, `${JSON.stringify(sampleReports(buildSample(), makeRng(83)), null, 2)}\n`, 'utf8');
   console.log('[prepare-data] Wrote generated sample data to public/clockwork-data.json');
 }
 

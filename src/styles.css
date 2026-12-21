@@ -1169,7 +1169,7 @@ body.dragging .dropzone {
 @media (max-width: 840px) {
   .drill-stats:has(:nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.ds { display: grid; gap: 0.2rem; }
+.ds { display: grid; gap: 0.2rem; min-width:0; overflow-wrap:anywhere; align-content:start; }
 .ds-v { font: 500 1.1rem var(--mono); }
 .ds-l, .drill-header, .db-detail {
   font-size: 0.82rem;
@@ -1360,6 +1360,8 @@ body.dragging .dropzone {
 
 .chart-controls {
   display: flex;
+  flex-wrap: wrap;
+  max-width:100%;
   align-items: center;
   gap: 0.4rem;
 }
@@ -1661,6 +1663,12 @@ body.dragging .dropzone {
   padding: .5rem 0;
 }
 .usage-line b { font-weight: 500; overflow-wrap: anywhere; }
+.usage-line.with-retries { grid-template-columns: minmax(0,1fr) auto minmax(2.6rem,auto) minmax(2.7rem,auto); column-gap:.45rem; }
+@media (max-width:480px) {
+  .usage-line.with-retries { grid-template-columns:minmax(0,1fr) 4rem 2.45rem 2.55rem; column-gap:.28rem; }
+  .usage-line.with-retries span { font-size:.72rem; }
+  .usage-line.with-retries small { display:block; font-size:.68rem; }
+}
 .usage-line span { text-align: right; font: .81rem var(--mono); }
 .usage-line small { color: var(--muted); font-size: .73rem; }
 .usage-line.labels { color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -1702,3 +1710,31 @@ body.dragging .dropzone {
   text-underline-offset: 3px;
 }
 .open-personal:hover { color: var(--accent-hi); }
+
+.wk-controls { flex-wrap: wrap; }
+.wk-share {
+  position: relative;
+  width: min(100%, 260px);
+  aspect-ratio: 1;
+  margin: .25rem auto .7rem;
+  display: grid;
+  place-items: center;
+}
+.wk-share svg { width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 18; }
+.wk-share circle { cursor: pointer; }
+.wk-share .muted { opacity: .3; }
+.wk-share div {
+  position: absolute;
+  width: 60%;
+  text-align: center;
+  font-size: .79rem;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.wk-share strong { display: block; font: 500 1.4rem var(--mono); color: var(--paper); margin-bottom: .3rem; }
+.wk-share span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media(max-width: 560px) {
+  .wk-switch { min-width: 7rem; }
+  .wk-share { max-width: 218px; }
+}
+.wk-share.empty svg { border:1.3rem solid var(--channel); border-radius:50%; }

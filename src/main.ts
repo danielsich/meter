@@ -1,4 +1,5 @@
 import './styles.css';
+import { renderExplorer } from './explore';
 import { usageHTML } from './usage-view';
 import { updateCassette, seekCassette } from './cassette';
 import { renderRecapActions } from './recap-view';
@@ -220,6 +221,9 @@ function rerender(data: ClockworkExport): void {
   const activity = applyAllFilters(activitySource);
   const usage = el('usage')!;
   const files = _compareData && compareView ? [activity, compareView] : [activity];
+  const hasRetries = [data, _compareData].some(f => f?.totals.tools?.retries !== undefined ||
+    f?.projects.some(p => p.tools?.retries !== undefined));
+  renderExplorer(el('explore')!, files, _minSession, hasRetries);
   usage.innerHTML = files.map(file => {
     const mix = usageHTML(file.totals);
     if (!mix || files.length === 1) return mix;
@@ -259,7 +263,7 @@ function clear(...ids: string[]): void {
 function renderError(headline: string, detail: string): void {
   updateCassette(0, 'all');
   clear('timeline');
-  clear('usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
+  clear('explore', 'usage', 'recap-actions', 'meta', 'readout', 'token-usage', 'activity', 'range-bar', 'session-bar', 'provider-bar');
   document.querySelector('.section-head')?.setAttribute('hidden', '');
   document.querySelector('.tokens')?.setAttribute('hidden', '');
   const meter = el('meter');
