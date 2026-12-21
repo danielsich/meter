@@ -76,9 +76,10 @@ and never uploads it. The deployed site has no way to publish personal data.
   lot to inspect it, or press F to select the lot at the crosshair. Home
   resets the flight. Escape returns to orbit with the last selection.
 - **Anatomy** maps the original export to 13 layers. Select a layer in
-  the stack or the size bar to jump to its JSON excerpt and charts. On
-  phones, swipe through the layers. Thickness scales with the square root
-  of the compact JSON byte count. Dashed outlines mark missing layers.
+  the tower or the size bar to jump to its JSON excerpt and charts. On
+  phones, swipe through the layers. Each floor has a fixed base height
+  plus extra height proportional to the square root of the compact JSON
+  byte count. Dashed outlines mark missing layers.
   Point to a field or use arrow keys on a chart
   to inspect its data. The privacy lens highlights identifying details
   and activity patterns. It leaves values visible, so check the page

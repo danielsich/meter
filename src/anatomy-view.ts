@@ -49,7 +49,7 @@ export function mountAnatomy(host: HTMLElement, sources: Source[], provider: str
           <header class="intro">
             <div class="kicker">${sample ? 'Synthetic sample' : 'Local file'} &nbsp; / &nbsp; ${e(raw.schema)}</div>
             <h2>Export anatomy</h2>
-            <p>Choose a layer to see the JSON behind each chart. Thicker layers take up more space.</p>
+            <p>Choose a floor to see the JSON behind each chart. Taller floors hold more data.</p>
             <div class="metrics">
               <div><strong>${formatBytes(total)}</strong>Compact JSON</div>
               <div><strong>${present.length} <small>/ ${measures.length}</small></strong>Layers in file</div>
